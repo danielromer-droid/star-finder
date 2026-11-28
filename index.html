@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Star Finder — Live Night Sky &amp; Constellations</title>
+  <meta name="description" content="Point your iPhone at the night sky to identify stars, constellations, shapes, planets, and the Moon live—100% free and offline-ready.">
+  <meta name="theme-color" content="#050a14">
+
+  <!-- iOS Safari PWA ("Add to Home Screen") -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Star Finder">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="manifest" href="manifest.json">
+
+  <!-- Refined Observatory Typography (graceful offline system fallbacks) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <main class="sky-stage" aria-label="Interactive Night Sky Viewer">
+    <!-- Rear Camera Feed for Live AR Overlay -->
+    <video id="ar-video" class="ar-video" playsinline muted autoplay aria-hidden="true"></video>
+
+    <!-- Primary Celestial Canvas -->
+    <canvas id="sky-canvas" class="sky-canvas" role="img" aria-label="Interactive sky chart showing stars, constellations, and planets"></canvas>
+
+    <!-- Subtle Center Crosshair when Live Compass is Active -->
+    <div id="center-crosshair" class="center-crosshair hidden" aria-hidden="true"></div>
+
+    <!-- Top Floating HUD -->
+    <header class="top-hud">
+      <button id="btn-location" class="hud-pill telemetry-pill" type="button" aria-label="Location and sky coordinates">
+        <span class="telemetry-heading" id="hud-heading">195° SSW · +35°</span>
+        <span class="telemetry-meta" id="hud-location">Locating sky…</span>
+      </button>
+
+      <div class="hud-actions">
+        <button id="btn-search" class="icon-btn" type="button" aria-label="Search stars and constellations" title="Search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+        <button id="btn-settings" class="icon-btn" type="button" aria-label="Settings and compass calibration" title="Settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Active Search Guide Banner -->
+    <div id="guide-banner" class="guide-banner hidden" role="status">
+      <div class="guide-banner-text">
+        <span class="guide-dot"></span>
+        <span>Guiding to <strong id="guide-banner-name">Orion</strong></span>
+      </div>
+      <button id="btn-clear-guide" class="guide-clear-btn" type="button" aria-label="Stop guiding">Stop</button>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- First-Launch Welcome Card (prompts iPhone compass & GPS permission cleanly) -->
+    <section id="welcome-overlay" class="welcome-overlay" aria-labelledby="welcome-title">
+      <div class="welcome-card">
+        <div class="welcome-emblem" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="15.5" stroke="#e8c987" stroke-opacity="0.45" stroke-width="1"/>
+            <path d="M18 4L20.4 15.6L32 18L20.4 20.4L18 32L15.6 20.4L4 18L15.6 15.6L18 4Z" fill="#e8c987"/>
+          </svg>
+        </div>
+        <h1 id="welcome-title" class="welcome-title">Star Finder</h1>
+        <p class="welcome-subtitle">
+          Point your phone toward the sky to reveal stars, constellation forms, planets, and the Moon—or tap any star to learn its story.
+        </p>
+        <div class="welcome-actions">
+          <button id="btn-start-live" class="btn-primary" type="button">
+            Point at the Sky (Compass &amp; GPS)
+          </button>
+          <button id="btn-start-manual" class="btn-secondary" type="button">
+            Explore by Touch
+          </button>
+        </div>
+        <p class="welcome-footnote">
+          100% free &amp; private · Works offline · On iPhone, tap <strong>Share → Add to Home Screen</strong> for a full-screen app.
+        </p>
+      </div>
+    </section>
+
+    <!-- Bottom Control Dock -->
+    <nav class="bottom-dock" aria-label="Sky display controls">
+      <button id="toggle-compass" class="dock-btn" type="button" aria-pressed="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        <span>Compass</span>
+      </button>
+      <button id="toggle-ar" class="dock-btn" type="button" aria-pressed="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        <span>AR Cam</span>
+      </button>
+      <button id="toggle-forms" class="dock-btn active" type="button" aria-pressed="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c4 2 7 6 7 10a7 7 0 1 1-14 0c0-4 3-8 7-10z"/><circle cx="12" cy="13" r="2"/></svg>
+        <span>Forms</span>
+      </button>
+      <button id="toggle-lines" class="dock-btn active" type="button" aria-pressed="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="19" cy="14" r="2"/><path d="M6.4 15.4 10.6 8.6M13.5 8.5l4 4"/></svg>
+        <span>Lines</span>
+      </button>
+      <button id="toggle-labels" class="dock-btn active" type="button" aria-pressed="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+        <span>Names</span>
+      </button>
+    </nav>
+
+    <!-- Selected Star / Planet / Constellation Detail Bottom Sheet -->
+    <aside id="info-sheet" class="info-sheet hidden" aria-live="polite" aria-label="Celestial object details">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div class="sheet-title-wrap">
+          <span id="sheet-swatch" class="sheet-swatch" aria-hidden="true"></span>
+          <div>
+            <h2 id="sheet-name" class="sheet-name">Sirius</h2>
+            <p id="sheet-subtitle" class="sheet-subtitle">α Canis Majoris · A1 V</p>
+          </div>
+        </div>
+        <button id="btn-close-sheet" class="sheet-close-btn" type="button" aria-label="Close details">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <p id="sheet-desc" class="sheet-desc"></p>
+
+      <div id="sheet-stats" class="sheet-stats"></div>
+
+      <div id="sheet-related" class="sheet-related hidden"></div>
+
+      <div class="sheet-actions">
+        <button id="btn-sheet-guide" class="btn-primary btn-compact" type="button">Guide Me Here</button>
+        <button id="btn-sheet-constellation" class="btn-secondary btn-compact hidden" type="button">View Constellation</button>
+      </div>
+    </aside>
+
+    <!-- Search Modal -->
+    <section id="search-modal" class="modal-backdrop hidden" aria-label="Search sky objects">
+      <div class="modal-panel search-panel">
+        <div class="modal-header">
+          <div class="search-input-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="search-input" type="search" placeholder="Search stars, constellations, planets…" autocomplete="off" spellcheck="false">
+          </div>
+          <button id="btn-close-search" class="modal-close-text" type="button">Done</button>
+        </div>
+
+        <div class="search-tabs" role="tablist">
+          <button class="tab-chip active" data-filter="visible" type="button" role="tab">Visible Now</button>
+          <button class="tab-chip" data-filter="all" type="button" role="tab">All</button>
+          <button class="tab-chip" data-filter="constellation" type="button" role="tab">Constellations</button>
+          <button class="tab-chip" data-filter="body" type="button" role="tab">Planets &amp; Moon</button>
+          <button class="tab-chip" data-filter="star" type="button" role="tab">Bright Stars</button>
+        </div>
+
+        <ul id="search-results" class="search-results" role="list"></ul>
+      </div>
+    </section>
+
+    <!-- Settings, Location & Compass Calibration Modal -->
+    <section id="settings-modal" class="modal-backdrop hidden" aria-label="Sky settings and location">
+      <div class="modal-panel settings-panel">
+        <div class="modal-header">
+          <h2 class="modal-title">Sky Settings</h2>
+          <button id="btn-close-settings" class="modal-close-text" type="button">Done</button>
+        </div>
+
+        <div class="settings-body">
+          <div class="setting-group">
+            <div class="setting-label-row">
+              <span class="setting-label">Observer Location</span>
+              <span id="settings-coords" class="setting-value">40.71°N, 74.01°W</span>
+            </div>
+            <button id="btn-use-gps" class="btn-secondary btn-full" type="button">
+              Use Live GPS Location
+            </button>
+            <div class="city-chips" id="city-chips">
+              <button class="chip-btn" data-lat="40.7128" data-lon="-74.0060" data-name="New York" type="button">New York</button>
+              <button class="chip-btn" data-lat="34.0522" data-lon="-118.2437" data-name="Los Angeles" type="button">Los Angeles</button>
+              <button class="chip-btn" data-lat="51.5074" data-lon="-0.1278" data-name="London" type="button">London</button>
+              <button class="chip-btn" data-lat="48.8566" data-lon="2.3522" data-name="Paris" type="button">Paris</button>
+              <button class="chip-btn" data-lat="35.6762" data-lon="139.6503" data-name="Tokyo" type="button">Tokyo</button>
+              <button class="chip-btn" data-lat="-33.8688" data-lon="151.2093" data-name="Sydney" type="button">Sydney</button>
+              <button class="chip-btn" data-lat="-23.5505" data-lon="-46.6333" data-name="São Paulo" type="button">São Paulo</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label-row">
+              <label for="compass-offset-slider" class="setting-label">Compass Fine-Tuning</label>
+              <span id="compass-offset-value" class="setting-value">0°</span>
+            </div>
+            <input id="compass-offset-slider" class="range-slider" type="range" min="-30" max="30" step="1" value="0">
+            <p class="setting-hint">
+              Adjust if your iPhone MagSafe case or local magnetic declination shifts the sky slightly left or right. Wave your phone in a figure-8 to calibrate the compass.
+            </p>
+          </div>
+
+          <div class="setting-group setting-toggle-row">
+            <div>
+              <span class="setting-label">Altitude &amp; Azimuth Grid</span>
+              <p class="setting-hint">Show zenith marker and sky coordinate rings.</p>
+            </div>
+            <label class="switch">
+              <input id="toggle-grid" type="checkbox">
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="setting-group ios-tip-box">
+            <span class="setting-label">Install on iPhone Home Screen</span>
+            <p class="setting-hint">
+              In Safari, tap the <strong>Share</strong> icon at the bottom of your screen, then choose <strong>Add to Home Screen</strong>. Star Finder will launch full-screen like a native app and works even offline under dark skies.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
