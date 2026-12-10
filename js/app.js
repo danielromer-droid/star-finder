@@ -40,7 +40,8 @@ const state = {
   guideTarget: null, // Live Sky guide target
   spaceSelected: null,
   searchFilter: 'visible',
-  compassOffsetDeg: 0
+  compassOffsetDeg: 0,
+  cinemaMode: false
 };
 
 let solarSystem = [];
@@ -62,6 +63,11 @@ const toastEl = document.getElementById('toast');
 
 const tabModeSky = document.getElementById('tab-mode-sky');
 const tabModeSpace = document.getElementById('tab-mode-space');
+const btnFullscreen = document.getElementById('btn-fullscreen');
+const btnCinemaHud = document.getElementById('btn-cinema-hud');
+const fsFloatingBar = document.getElementById('fs-floating-bar');
+const btnFsShowHud = document.getElementById('btn-fs-show-hud');
+const btnFsExit = document.getElementById('btn-fs-exit');
 
 const welcomeOverlay = document.getElementById('welcome-overlay');
 const infoSheet = document.getElementById('info-sheet');
@@ -1059,21 +1065,174 @@ toggleGridInput.addEventListener('change', () => {
   savePrefs();
 });
 
-// Escape key closes modals / drawers
+// ============================================================================
+// Full Screen Mode (Native Browser Fullscreen API + iOS Edge-to-Edge Fallback)
+// ============================================================================
+
+function getNativeFullscreenEl() {
+  return (
+    document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.msFullscreenElement ||
+    null
+  );
+}
+
+function resizeAllCanvases() {
+  renderer.resize();
+  spaceEngine.resize();
+  requestAnimationFrame(() => {
+    renderer.resize();
+    spaceEngine.resize();
+  });
+}
+
+function syncFullscreenUI() {
+  const isNativeFS = Boolean(getNativeFullscreenEl());
+  const isAnyFS = isNativeFS || state.cinemaMode;
+
+  document.body.classList.toggle('is-fullscreen', isAnyFS);
+  document.body.classList.toggle('fs-cinema', state.cinemaMode);
+
+  if (btnFullscreen) {
+    btnFullscreen.setAttribute('aria-pressed', String(isAnyFS));
+    btnFullscreen.title = isAnyFS ? 'Exit Full Screen (F)' : 'Full Screen (F)';
+    btnFullscreen.setAttribute('aria-label', isAnyFS ? 'Exit full screen' : 'Enter full screen');
+  }
+
+  // Show the header Hide-HUD button whenever native fullscreen is active with HUD visible
+  if (btnCinemaHud) {
+    btnCinemaHud.classList.toggle('hidden', !isNativeFS || state.cinemaMode);
+  }
+
+  // Show the floating Exit pill whenever HUD is hidden (either desktop Clean View or iOS Full-Screen View)
+  if (fsFloatingBar) {
+    fsFloatingBar.classList.toggle('hidden', !state.cinemaMode);
+  }
+  if (btnFsShowHud) {
+    btnFsShowHud.classList.toggle('hidden', !isNativeFS);
+  }
+
+  resizeAllCanvases();
+}
+
+async function exitFullscreenAll() {
+  state.cinemaMode = false;
+  if (getNativeFullscreenEl()) {
+    try {
+      const exitFn =
+        document.exitFullscreen ||
+        document.webkitExitFullscreen ||
+        document.mozCancelFullScreen ||
+        document.msExitFullscreen;
+      if (exitFn) await exitFn.call(document);
+    } catch {
+      // Ignore exit errors
+    }
+  }
+  syncFullscreenUI();
+}
+
+async function toggleFullscreen() {
+  const isNativeFS = Boolean(getNativeFullscreenEl());
+  if (isNativeFS || state.cinemaMode) {
+    await exitFullscreenAll();
+    return;
+  }
+
+  const rootEl = document.documentElement;
+  const reqFn =
+    rootEl.requestFullscreen ||
+    rootEl.webkitRequestFullscreen ||
+    rootEl.mozRequestFullScreen ||
+    rootEl.msRequestFullscreen;
+  const nativeEnabled = document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? true;
+
+  if (reqFn && nativeEnabled) {
+    try {
+      await reqFn.call(rootEl);
+    } catch {
+      // Fall through cleanly to edge-to-edge immersion view if browser denies native fullscreen
+    }
+    if (getNativeFullscreenEl()) {
+      syncFullscreenUI();
+      showToast('Full Screen active · Press H to hide HUD or Esc to exit.', 2600);
+      return;
+    }
+  }
+
+  // Fallback for iPhone Safari, webviews, or browsers where native Fullscreen is unavailable:
+  closeSearchModal();
+  closeSettings();
+  closeDestinationsSheet();
+  state.cinemaMode = true;
+  syncFullscreenUI();
+  showToast('Full Screen view active · Tap Exit Full Screen to restore controls.', 2600);
+}
+
+function toggleCinemaHud() {
+  if (!getNativeFullscreenEl() && !state.cinemaMode) return;
+  state.cinemaMode = !state.cinemaMode;
+  if (state.cinemaMode) {
+    closeSearchModal();
+    closeSettings();
+    closeDestinationsSheet();
+  }
+  syncFullscreenUI();
+}
+
+btnFullscreen?.addEventListener('click', toggleFullscreen);
+btnCinemaHud?.addEventListener('click', toggleCinemaHud);
+btnFsShowHud?.addEventListener('click', () => {
+  state.cinemaMode = false;
+  syncFullscreenUI();
+});
+btnFsExit?.addEventListener('click', exitFullscreenAll);
+
+document.addEventListener('fullscreenchange', () => {
+  if (!getNativeFullscreenEl()) state.cinemaMode = false;
+  syncFullscreenUI();
+});
+document.addEventListener('webkitfullscreenchange', () => {
+  if (!getNativeFullscreenEl()) state.cinemaMode = false;
+  syncFullscreenUI();
+});
+
+// Keyboard shortcuts: Escape closes modals/drawers/cinema, F toggles Full Screen, H hides HUD in Full Screen
 window.addEventListener('keydown', e => {
+  const tag = e.target?.tagName;
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable;
+
   if (e.key === 'Escape') {
+    const hadModal =
+      !searchModal.classList.contains('hidden') ||
+      !settingsModal.classList.contains('hidden') ||
+      !infoSheet.classList.contains('hidden') ||
+      !destinationsSheet.classList.contains('hidden');
     closeSearchModal();
     closeSettings();
     closeInfoSheet();
     closeDestinationsSheet();
+    if (!hadModal && state.cinemaMode) {
+      exitFullscreenAll();
+    }
+    return;
+  }
+
+  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+
+  if (e.key === 'f' || e.key === 'F') {
+    e.preventDefault();
+    toggleFullscreen();
+  } else if ((e.key === 'h' || e.key === 'H') && (getNativeFullscreenEl() || state.cinemaMode)) {
+    e.preventDefault();
+    toggleCinemaHud();
   }
 });
 
 // Handle Viewport Resize / Phone Orientation Flip
-window.addEventListener('resize', () => {
-  renderer.resize();
-  spaceEngine.resize();
-});
+window.addEventListener('resize', resizeAllCanvases);
 
 // ============================================================================
 // Main 60 FPS Render Loop & Periodic Sky Refresh
