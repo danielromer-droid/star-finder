@@ -1,13 +1,13 @@
 {
-  "name": "Star Finder — Live Night Sky",
-  "short_name": "Star Finder",
-  "description": "Point your iPhone at the night sky to identify stars, constellation forms, planets, and the Moon live—100% free and offline-ready.",
+  "name": "STAR FINDER — Live Night Sky & 3D Deep Space",
+  "short_name": "STAR FINDER",
+  "description": "NASA-inspired live night sky constellation finder and 3D Earth-to-Galaxy space travel explorer—100% free and offline-ready.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#040812",
-  "theme_color": "#050a14",
+  "background_color": "#03060c",
+  "theme_color": "#040812",
   "icons": [
     {
       "src": "icons/icon-192.png",
