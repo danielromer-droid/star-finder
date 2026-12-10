@@ -818,7 +818,9 @@ export class SpaceTravelEngine {
     const ctx = this.ctx;
     const w = this.width;
     const h = this.height;
-    const targetOffsetY = w < 760 && this.selectedId ? -h * 0.215 : 0;
+    const isMobileDossierOpen =
+      w < 760 && this.selectedId && !document.body.classList.contains('fs-cinema');
+    const targetOffsetY = isMobileDossierOpen ? -h * 0.215 : 0;
     this.centerYOffset += (targetOffsetY - this.centerYOffset) * (1 - Math.exp(-9 * dt));
     const basis = this._getCameraBasis();
     const focal = Math.min(w, h) * 1.08;
