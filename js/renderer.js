@@ -336,17 +336,17 @@ export class SkyRenderer {
     // Zenith marker
     const zp = this.camera.project([0, 0, 1], w, h);
     if (zp.visible) {
-      ctx.strokeStyle = 'rgba(232, 201, 135, 0.45)';
+      ctx.strokeStyle = 'rgba(56, 152, 255, 0.55)';
       ctx.beginPath();
       ctx.moveTo(zp.x - 6, zp.y);
       ctx.lineTo(zp.x + 6, zp.y);
       ctx.moveTo(zp.x, zp.y - 6);
       ctx.lineTo(zp.x, zp.y + 6);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(232, 201, 135, 0.65)';
-      ctx.font = '500 10px "Inter", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(124, 196, 255, 0.8)';
+      ctx.font = '600 9.5px "IBM Plex Mono", ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('ZENITH', zp.x, zp.y - 10);
+      ctx.fillText('ZENITH +90°', zp.x, zp.y - 10);
     }
     ctx.restore();
   }
@@ -371,7 +371,7 @@ export class SkyRenderer {
         prev = null;
       }
     }
-    ctx.strokeStyle = arMode ? 'rgba(232, 201, 135, 0.45)' : 'rgba(160, 194, 232, 0.30)';
+    ctx.strokeStyle = arMode ? 'rgba(56, 152, 255, 0.55)' : 'rgba(130, 178, 232, 0.30)';
     ctx.lineWidth = 1.25;
     ctx.setLineDash([4, 6]);
     ctx.stroke();
@@ -382,8 +382,8 @@ export class SkyRenderer {
       const p0 = this.camera.project(altAzToENU(0, az), w, h);
       const p1 = this.camera.project(altAzToENU(1.3, az), w, h);
       if (p0.visible && p1.visible) {
-        ctx.strokeStyle = az % 90 === 0 ? 'rgba(232, 201, 135, 0.7)' : 'rgba(160, 194, 232, 0.35)';
-        ctx.lineWidth = az % 90 === 0 ? 1.5 : 1;
+        ctx.strokeStyle = az === 0 ? 'rgba(252, 61, 33, 0.85)' : az % 90 === 0 ? 'rgba(56, 152, 255, 0.78)' : 'rgba(148, 184, 228, 0.36)';
+        ctx.lineWidth = az % 90 === 0 ? 1.6 : 1;
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);
@@ -395,15 +395,15 @@ export class SkyRenderer {
       const p = this.camera.project(altAzToENU(2.8, c.az), w, h);
       if (!p.visible) continue;
       ctx.font = c.major
-        ? '600 13px "Space Grotesk", "Inter", system-ui, sans-serif'
-        : '500 10px "Inter", system-ui, sans-serif';
+        ? '700 12px "Orbitron", system-ui, sans-serif'
+        : '500 9.5px "IBM Plex Mono", ui-monospace, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = c.label === 'N'
-        ? '#e8c987'
+        ? '#fc3d21'
         : c.major
-          ? 'rgba(235, 242, 252, 0.85)'
-          : 'rgba(175, 200, 230, 0.55)';
+          ? 'rgba(240, 246, 255, 0.90)'
+          : 'rgba(160, 194, 234, 0.58)';
       ctx.fillText(c.label, p.x, p.y);
     }
 
@@ -476,8 +476,8 @@ export class SkyRenderer {
               ? 0.025
               : (arMode ? 0.09 : 0.055);
           ctx.fillStyle = isHighlighted
-            ? `rgba(232, 201, 135, ${fillAlpha})`
-            : `rgba(155, 195, 240, ${fillAlpha})`;
+            ? `rgba(56, 152, 255, ${fillAlpha})`
+            : `rgba(130, 178, 232, ${fillAlpha})`;
           ctx.fill();
         } else {
           ctx.moveTo(pts[0].x, pts[0].y);
@@ -490,13 +490,13 @@ export class SkyRenderer {
         }
 
         const strokeAlpha = isHighlighted
-          ? 0.62
+          ? 0.68
           : belowHorizon
             ? 0.10
             : (arMode ? 0.34 : 0.24);
         ctx.strokeStyle = isHighlighted
-          ? `rgba(232, 201, 135, ${strokeAlpha})`
-          : `rgba(165, 202, 242, ${strokeAlpha})`;
+          ? `rgba(78, 168, 255, ${strokeAlpha})`
+          : `rgba(148, 190, 236, ${strokeAlpha})`;
         ctx.lineWidth = isHighlighted ? 1.6 : 1.1;
         ctx.stroke();
       }
@@ -513,9 +513,9 @@ export class SkyRenderer {
       const dim = cc && cc.alt < -4 ? 0.45 : 1;
 
       ctx.strokeStyle = isHighlighted
-        ? `rgba(232, 201, 135, ${(0.82 * dim).toFixed(2)})`
-        : `rgba(162, 198, 238, ${(0.34 * dim).toFixed(2)})`;
-      ctx.lineWidth = isHighlighted ? 1.65 : 1.05;
+        ? `rgba(78, 168, 255, ${(0.88 * dim).toFixed(2)})`
+        : `rgba(148, 190, 238, ${(0.34 * dim).toFixed(2)})`;
+      ctx.lineWidth = isHighlighted ? 1.7 : 1.05;
 
       ctx.beginPath();
       for (const [idA, idB] of c.lines) {
@@ -546,24 +546,24 @@ export class SkyRenderer {
       if (!p.visible || p.zfwd <= 0.15) continue;
 
       const isHighlighted = c.id === activeConId;
-      const alpha = cc.alt < -2 ? 0.32 : isHighlighted ? 0.96 : 0.68;
+      const alpha = cc.alt < -2 ? 0.32 : isHighlighted ? 0.98 : 0.70;
 
       ctx.font = isHighlighted
-        ? '600 12px "Space Grotesk", "Inter", system-ui, sans-serif'
-        : '500 11px "Space Grotesk", "Inter", system-ui, sans-serif';
+        ? '700 11px "Orbitron", system-ui, sans-serif'
+        : '600 10px "Orbitron", system-ui, sans-serif';
       ctx.fillStyle = isHighlighted
-        ? `rgba(240, 214, 152, ${alpha})`
-        : `rgba(182, 210, 240, ${alpha})`;
+        ? `rgba(126, 200, 255, ${alpha})`
+        : `rgba(176, 208, 244, ${alpha})`;
       ctx.letterSpacing = '1.8px';
       ctx.fillText(c.name.toUpperCase(), p.x, p.y);
 
       // Show English "form" title beneath constellation name when zoomed in or highlighted
       if (isHighlighted || this.camera.fov < 68) {
-        ctx.font = 'italic 10px "Instrument Serif", Georgia, serif';
+        ctx.font = '500 9.5px "IBM Plex Mono", ui-monospace, monospace';
         ctx.fillStyle = isHighlighted
-          ? `rgba(240, 214, 152, ${(alpha * 0.85).toFixed(2)})`
-          : `rgba(165, 195, 228, ${(alpha * 0.65).toFixed(2)})`;
-        ctx.fillText(c.english, p.x, p.y + 13);
+          ? `rgba(156, 212, 255, ${(alpha * 0.85).toFixed(2)})`
+          : `rgba(150, 184, 224, ${(alpha * 0.65).toFixed(2)})`;
+        ctx.fillText(c.english.toUpperCase(), p.x, p.y + 13);
       }
 
       // Register constellation label as clickable target
@@ -641,9 +641,9 @@ export class SkyRenderer {
       if (state.showLabels && (s.mag <= labelMagCutoff || isSelected || isGuided)) {
         ctx.globalAlpha = belowHorizon ? 0.35 : isSelected ? 1 : 0.86;
         ctx.font = s.mag < 1.0 || isSelected
-          ? '500 11.5px "Inter", system-ui, sans-serif'
-          : '400 10px "Inter", system-ui, sans-serif';
-        ctx.fillStyle = isSelected ? '#f4d998' : '#e8eef8';
+          ? '600 11px "IBM Plex Sans", system-ui, sans-serif'
+          : '400 10px "IBM Plex Sans", system-ui, sans-serif';
+        ctx.fillStyle = isSelected ? '#7cc4ff' : '#e8eef8';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillText(s.name, p.x + coreR + 6, p.y - 1);
@@ -760,7 +760,7 @@ export class SkyRenderer {
         ctx.fill();
 
         // Subtle orbital indicator circle so planets are immediately distinguishable from stars
-        ctx.strokeStyle = 'rgba(232, 201, 135, 0.55)';
+        ctx.strokeStyle = 'rgba(56, 152, 255, 0.65)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(p.x, p.y, r + 4.5, 0, Math.PI * 2);
@@ -769,11 +769,11 @@ export class SkyRenderer {
 
       if (state.showLabels) {
         const offset = body.type === 'moon' || body.type === 'sun' ? 18 : 13;
-        ctx.font = '600 11.5px "Space Grotesk", "Inter", system-ui, sans-serif';
-        ctx.fillStyle = '#f3d89b';
+        ctx.font = '600 10.5px "Orbitron", system-ui, sans-serif';
+        ctx.fillStyle = '#82c8ff';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(body.name, p.x + offset, p.y);
+        ctx.fillText(body.name.toUpperCase(), p.x + offset, p.y);
       }
 
       this.hitTargets.push({
@@ -806,10 +806,10 @@ export class SkyRenderer {
     const r = (selected.kind === 'constellation' ? 28 : 18) * pulse;
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(232, 201, 135, 0.92)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(56, 152, 255, 0.95)';
+    ctx.lineWidth = 1.5;
 
-    // 4 clean astronomical corner brackets around target
+    // 4 crisp NASA aerospace reticle brackets around target
     const seg = Math.PI / 5;
     for (let k = 0; k < 4; k++) {
       const a0 = k * (Math.PI / 2) + Math.PI / 4 - seg / 2;
@@ -831,15 +831,15 @@ export class SkyRenderer {
     ctx.save();
 
     if (inView && sepDeg < 18) {
-      // Target is right in front of the user — draw a crisp pulsing golden target lock
+      // Target is right in front of the user — draw a crisp pulsing NASA Vermilion target lock
       const r = 24 + 3 * Math.sin(t * 4.5);
-      ctx.strokeStyle = '#e8c987';
+      ctx.strokeStyle = '#fc3d21';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(232, 201, 135, 0.35)';
+      ctx.strokeStyle = 'rgba(252, 61, 33, 0.35)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, r + 8, 0, Math.PI * 2);
@@ -864,7 +864,7 @@ export class SkyRenderer {
     const gy = h * 0.5 + uy * ry;
 
     // Subtle guide tether from center toward arrow
-    ctx.strokeStyle = 'rgba(232, 201, 135, 0.28)';
+    ctx.strokeStyle = 'rgba(252, 61, 33, 0.34)';
     ctx.lineWidth = 1.2;
     ctx.setLineDash([3, 6]);
     ctx.beginPath();
@@ -877,7 +877,7 @@ export class SkyRenderer {
     ctx.save();
     ctx.translate(gx, gy);
     ctx.rotate(angle);
-    ctx.fillStyle = '#e8c987';
+    ctx.fillStyle = '#fc3d21';
     ctx.beginPath();
     ctx.moveTo(14, 0);
     ctx.lineTo(-8, -9);
@@ -888,32 +888,32 @@ export class SkyRenderer {
     ctx.restore();
 
     // Label pill next to chevron
-    const labelName = guideTarget.data.name;
+    const labelName = guideTarget.data.name.toUpperCase();
     const statusText = entry.alt < 0
-      ? `${Math.round(sepDeg)}° · Below horizon`
+      ? `${Math.round(sepDeg)}° · BELOW HORIZON`
       : `${Math.round(sepDeg)}° · ${azToCompass(entry.az)}`;
 
-    ctx.font = '600 12px "Space Grotesk", "Inter", system-ui, sans-serif';
-    const textW = Math.max(ctx.measureText(labelName).width, ctx.measureText(statusText).width) + 22;
+    ctx.font = '700 10.5px "Orbitron", system-ui, sans-serif';
+    const textW = Math.max(ctx.measureText(labelName).width, ctx.measureText(statusText).width) + 26;
     const pillH = 38;
     const lx = Math.max(14 + textW / 2, Math.min(w - 14 - textW / 2, gx - ux * 36));
     const ly = Math.max(76 + pillH / 2, Math.min(h - 110 - pillH / 2, gy - uy * 36));
 
-    ctx.fillStyle = 'rgba(8, 15, 29, 0.84)';
-    ctx.strokeStyle = 'rgba(232, 201, 135, 0.45)';
+    ctx.fillStyle = 'rgba(7, 13, 25, 0.90)';
+    ctx.strokeStyle = 'rgba(252, 61, 33, 0.52)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(lx - textW / 2, ly - pillH / 2, textW, pillH, 10);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#f5dfb0';
+    ctx.fillStyle = '#f4f7fc';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(labelName, lx, ly - 7);
 
-    ctx.font = '500 10px "JetBrains Mono", ui-monospace, monospace';
-    ctx.fillStyle = 'rgba(210, 224, 244, 0.8)';
+    ctx.font = '500 9.5px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.fillStyle = '#7cc4ff';
     ctx.fillText(statusText, lx, ly + 8);
 
     ctx.restore();

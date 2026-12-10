@@ -1,5 +1,5 @@
 /**
- * Star Finder — Main Application Controller
+ * Star Finder — Main Application Controller (Live Sky + 3D Earth-to-Galaxy Space Travel)
  */
 
 import {
@@ -12,23 +12,33 @@ import {
 } from './astronomy.js';
 import { STARS, STAR_MAP } from './data/stars.js';
 import { CONSTELLATIONS, CONSTELLATION_MAP } from './data/constellations.js';
+import {
+  COSMIC_REALMS,
+  SOLAR_BODIES,
+  NEARBY_STARS_3D,
+  GALAXIES,
+  COSMIC_TARGET_MAP
+} from './data/cosmos.js';
 import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
+import { SpaceTravelEngine } from './space-travel.js';
 
-const STORAGE_KEY = 'star_finder_prefs_v1';
+const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
 const DEFAULT_LOCATION = { lat: 40.7128, lon: -74.006, label: 'New York (Default)' };
 
 const state = {
+  mode: 'sky', // 'sky' | 'space'
   location: { ...DEFAULT_LOCATION },
   showForms: true,
   showLines: true,
   showLabels: true,
   showGrid: false,
   arMode: false,
-  selected: null,    // { kind: 'star' | 'body' | 'constellation', data }
-  guideTarget: null, // { kind: 'star' | 'body' | 'constellation', data }
+  selected: null,    // Live Sky selection: { kind: 'star' | 'body' | 'constellation', data }
+  guideTarget: null, // Live Sky guide target
+  spaceSelected: null,
   searchFilter: 'visible',
   compassOffsetDeg: 0
 };
@@ -37,15 +47,21 @@ let solarSystem = [];
 let arStream = null;
 let toastTimer = null;
 
-// DOM references
+// DOM references — Shared & Live Sky
 const canvas = document.getElementById('sky-canvas');
+const spaceCanvas = document.getElementById('space-canvas');
 const arVideo = document.getElementById('ar-video');
 const centerCrosshair = document.getElementById('center-crosshair');
 const hudHeading = document.getElementById('hud-heading');
 const hudLocation = document.getElementById('hud-location');
 const guideBanner = document.getElementById('guide-banner');
 const guideBannerName = document.getElementById('guide-banner-name');
+const warpBanner = document.getElementById('warp-banner');
+const warpBannerName = document.getElementById('warp-banner-name');
 const toastEl = document.getElementById('toast');
+
+const tabModeSky = document.getElementById('tab-mode-sky');
+const tabModeSpace = document.getElementById('tab-mode-space');
 
 const welcomeOverlay = document.getElementById('welcome-overlay');
 const infoSheet = document.getElementById('info-sheet');
@@ -74,10 +90,29 @@ const btnToggleForms = document.getElementById('toggle-forms');
 const btnToggleLines = document.getElementById('toggle-lines');
 const btnToggleLabels = document.getElementById('toggle-labels');
 
+// DOM references — 3D Space Travel Mode
+const spaceDestStrip = document.getElementById('space-dest-strip');
+const btnAllDestinations = document.getElementById('btn-all-destinations');
+const destinationsSheet = document.getElementById('destinations-sheet');
+const destinationsList = document.getElementById('destinations-list');
+const spaceDossier = document.getElementById('space-dossier');
+const sdCatalog = document.getElementById('sd-catalog');
+const sdName = document.getElementById('sd-name');
+const sdSubtitle = document.getElementById('sd-subtitle');
+const sdDesc = document.getElementById('sd-desc');
+const sdStats = document.getElementById('sd-stats');
+const btnSdWarp = document.getElementById('btn-sd-warp');
+const btnSdNext = document.getElementById('btn-sd-next');
+const btnSdEarth = document.getElementById('btn-sd-earth');
+const spRealmLabel = document.getElementById('sp-realm-label');
+const spScaleVal = document.getElementById('sp-scale-val');
+const btnSpOrbit = document.getElementById('sp-orbit');
+const btnSpLabels = document.getElementById('sp-labels');
+
 // Load saved preferences
 function loadPrefs() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('star_finder_prefs_v1');
     if (!raw) return;
     const saved = JSON.parse(raw);
     if (saved.location && typeof saved.location.lat === 'number' && typeof saved.location.lon === 'number') {
@@ -117,7 +152,7 @@ function showToast(message, durationMs = 3400) {
   }, durationMs);
 }
 
-// Initialize Camera & Renderer
+// Initialize Live Sky Camera, Live Sky Renderer, and 3D Space Travel Engine
 loadPrefs();
 
 const camera = new SkyCamera(
@@ -132,8 +167,273 @@ camera.compassOffsetDeg = state.compassOffsetDeg;
 
 const renderer = new SkyRenderer(canvas, camera);
 
+const spaceEngine = new SpaceTravelEngine(spaceCanvas, {
+  onSelect: target => renderSpaceDossier(target),
+  onFlightStart: target => {
+    if (!target) return;
+    warpBannerName.textContent = target.name.toUpperCase();
+    warpBanner.classList.remove('hidden');
+    syncDestStripActive(target.id);
+  },
+  onFlightEnd: target => {
+    warpBanner.classList.add('hidden');
+    if (target) syncDestStripActive(target.id);
+  }
+});
+
 // ============================================================================
-// Astronomical Update Loop
+// Mode Switching: Live Sky <-> 3D Space Travel
+// ============================================================================
+
+function setMode(nextMode) {
+  if (nextMode !== 'sky' && nextMode !== 'space') return;
+  state.mode = nextMode;
+  const isSpace = nextMode === 'space';
+
+  document.body.classList.toggle('mode-space', isSpace);
+  document.body.classList.toggle('mode-sky', !isSpace);
+
+  tabModeSky.classList.toggle('active', !isSpace);
+  tabModeSky.setAttribute('aria-selected', String(!isSpace));
+  tabModeSpace.classList.toggle('active', isSpace);
+  tabModeSpace.setAttribute('aria-selected', String(isSpace));
+
+  canvas.classList.toggle('hidden', isSpace);
+  spaceCanvas.classList.toggle('hidden', !isSpace);
+  spaceEngine.active = isSpace;
+
+  document.querySelectorAll('.sky-only').forEach(el => el.classList.toggle('hidden', isSpace));
+  document.querySelectorAll('.space-only').forEach(el => {
+    if (el.id === 'space-dossier') {
+      el.classList.toggle('hidden', !isSpace || !state.spaceSelected);
+    } else {
+      el.classList.toggle('hidden', !isSpace);
+    }
+  });
+
+  if (isSpace) {
+    closeInfoSheet();
+    guideBanner.classList.add('hidden');
+    centerCrosshair.classList.add('hidden');
+    if (state.arMode) disableARCamera();
+    spaceEngine.resize();
+    document.body.classList.toggle('dossier-open', Boolean(state.spaceSelected));
+  } else {
+    closeDestinationsSheet();
+    warpBanner.classList.add('hidden');
+    document.body.classList.remove('dossier-open');
+    renderer.resize();
+    syncControlUI();
+    if (state.guideTarget) guideBanner.classList.remove('hidden');
+  }
+}
+
+tabModeSky.addEventListener('click', () => setMode('sky'));
+tabModeSpace.addEventListener('click', () => setMode('space'));
+
+document.getElementById('btn-brand').addEventListener('click', () => {
+  if (state.mode === 'space') {
+    spaceEngine.returnToEarth();
+    syncDestStripActive('earth');
+    showToast('Returning to Earth Orbit.');
+  } else {
+    setMode('space');
+    spaceEngine.returnToEarth();
+    showToast('3D Space Travel active — pinch/scroll or tap any galaxy to warp.');
+  }
+});
+
+// ============================================================================
+// 3D Space Destination Strip, Directory Sheet & NASA Mission Dossier
+// ============================================================================
+
+const QUICK_DEST_IDS = [
+  'earth', 'moon', 'mars', 'saturn', 'sun',
+  'milky-way', 'andromeda', 'whirlpool-m51', 'sombrero-m104',
+  'centaurus-a', 'cigar-m82', 'pinwheel-m101', 'virgo-m87'
+];
+
+function buildSpaceDestinationsUI() {
+  // 1. Horizontal quick-jump strip
+  spaceDestStrip.innerHTML = '';
+  for (const id of QUICK_DEST_IDS) {
+    const item = COSMIC_TARGET_MAP[id];
+    if (!item) continue;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dest-chip';
+    btn.dataset.targetId = item.id;
+    const dotColor = item.accent || item.color || '#3898ff';
+    const tag = item.kind === 'galaxy' ? (item.distMly === 0 ? 'HOME' : `${item.distMly} Mly`) : '';
+    btn.innerHTML = `<i style="background:${dotColor}"></i><span>${item.shortName || item.name}</span>${tag ? `<small>${tag}</small>` : ''}`;
+    btn.addEventListener('click', () => {
+      closeDestinationsSheet();
+      spaceEngine.flyTo(item.id, true);
+    });
+    spaceDestStrip.appendChild(btn);
+  }
+  syncDestStripActive('earth');
+
+  // 2. Full Cosmic Flight Directory Sheet
+  destinationsList.innerHTML = '';
+  const groups = [
+    { label: 'Home & Solar System', items: SOLAR_BODIES },
+    { label: 'Local Stellar Sector', items: NEARBY_STARS_3D },
+    { label: '3D Galaxies · Intergalactic Space', items: GALAXIES }
+  ];
+
+  for (const grp of groups) {
+    const hdr = document.createElement('div');
+    hdr.className = 'ds-group-label';
+    hdr.textContent = grp.label;
+    destinationsList.appendChild(hdr);
+
+    for (const item of grp.items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ds-row';
+      const dotColor = item.accent || item.color || '#3898ff';
+      btn.innerHTML = `
+        <span class="ds-row-left">
+          <span class="ds-dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor}"></span>
+          <span>
+            <span class="ds-name">${item.name}</span>
+            <span class="ds-sub">${item.subtitle}</span>
+          </span>
+        </span>
+        <span class="ds-dist">${item.distanceLabel}</span>
+      `;
+      btn.addEventListener('click', () => {
+        closeDestinationsSheet();
+        spaceEngine.flyTo(item.id, true);
+      });
+      destinationsList.appendChild(btn);
+    }
+  }
+}
+
+function syncDestStripActive(targetId) {
+  spaceDestStrip.querySelectorAll('.dest-chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.targetId === targetId);
+  });
+}
+
+function toggleDestinationsSheet() {
+  const willOpen = destinationsSheet.classList.contains('hidden');
+  destinationsSheet.classList.toggle('hidden', !willOpen);
+  btnAllDestinations.setAttribute('aria-expanded', String(willOpen));
+}
+
+function closeDestinationsSheet() {
+  destinationsSheet.classList.add('hidden');
+  btnAllDestinations.setAttribute('aria-expanded', 'false');
+}
+
+btnAllDestinations.addEventListener('click', toggleDestinationsSheet);
+document.getElementById('btn-close-dest-sheet').addEventListener('click', closeDestinationsSheet);
+
+function renderSpaceDossier(target) {
+  state.spaceSelected = target;
+  if (!target || state.mode !== 'space') {
+    spaceDossier.classList.add('hidden');
+    document.body.classList.remove('dossier-open');
+    return;
+  }
+
+  sdCatalog.textContent = target.catalog;
+  sdName.textContent = target.name;
+  sdSubtitle.textContent = target.subtitle;
+  sdDesc.textContent = target.desc;
+
+  sdStats.innerHTML = `
+    <div class="stat-cell"><span class="stat-label">Distance</span><span class="stat-val">${target.distanceLabel}</span></div>
+    <div class="stat-cell"><span class="stat-label">Diameter</span><span class="stat-val">${target.diameter}</span></div>
+    <div class="stat-cell"><span class="stat-label">Population</span><span class="stat-val">${target.massOrStars}</span></div>
+    <div class="stat-cell"><span class="stat-label">Region</span><span class="stat-val">${target.constellation}</span></div>
+    <div class="stat-cell"><span class="stat-label">Age / Orbit</span><span class="stat-val">${target.periodOrAge}</span></div>
+    <div class="stat-cell"><span class="stat-label">Telemetry</span><span class="stat-val">${target.tempOrRedshift}</span></div>
+  `;
+
+  btnSdWarp.textContent = target.id === spaceEngine.focusedId ? 'Center Orbit' : 'Warp Here';
+  spaceDossier.classList.remove('hidden');
+  document.body.classList.add('dossier-open');
+}
+
+document.getElementById('btn-close-dossier').addEventListener('click', () => {
+  spaceEngine.selectedId = null;
+  renderSpaceDossier(null);
+});
+
+btnSdWarp.addEventListener('click', () => {
+  if (state.spaceSelected) spaceEngine.flyTo(state.spaceSelected.id, true);
+});
+
+btnSdNext.addEventListener('click', () => {
+  const next = spaceEngine.flyToNextGalaxy();
+  showToast(`Warping to ${next.name} (${next.distanceLabel})`, 2600);
+});
+
+btnSdEarth.addEventListener('click', () => {
+  spaceEngine.returnToEarth();
+  syncDestStripActive('earth');
+  showToast('Returning to Earth Orbit.');
+});
+
+// Right-Side Circular 3D Controls
+document.getElementById('sp-zoom-in').addEventListener('click', () => spaceEngine.zoomBy(-0.65));
+document.getElementById('sp-zoom-out').addEventListener('click', () => spaceEngine.zoomBy(0.65));
+document.getElementById('sp-home').addEventListener('click', () => {
+  spaceEngine.returnToEarth();
+  syncDestStripActive('earth');
+});
+btnSpOrbit.addEventListener('click', () => {
+  spaceEngine.autoOrbit = !spaceEngine.autoOrbit;
+  btnSpOrbit.setAttribute('aria-pressed', String(spaceEngine.autoOrbit));
+});
+btnSpLabels.addEventListener('click', () => {
+  spaceEngine.showLabels = !spaceEngine.showLabels;
+  btnSpLabels.setAttribute('aria-pressed', String(spaceEngine.showLabels));
+});
+document.getElementById('sp-next-galaxy').addEventListener('click', () => {
+  const next = spaceEngine.flyToNextGalaxy();
+  showToast(`Warping to ${next.name} · ${next.distanceLabel}`, 2600);
+});
+
+// Bottom-Left Cosmic Scale Breadcrumbs & Time Warp
+document.querySelectorAll('.scale-step').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const realm = COSMIC_REALMS.find(r => r.id === btn.dataset.realm);
+    if (!realm) return;
+    if (realm.targetId === 'sol-sector') {
+      spaceEngine.targetFocusPos = [0, 0, 0];
+      spaceEngine.focusedId = 'sun';
+      spaceEngine.setLogScale(realm.logScale);
+      renderSpaceDossier(null);
+    } else if (realm.id === 'local-group') {
+      spaceEngine.flyTo('andromeda', true);
+      spaceEngine.flight.endScale = 7.95;
+      spaceEngine.targetLogScale = 7.95;
+    } else if (realm.id === 'deep-space') {
+      spaceEngine.flyTo('milky-way', false);
+      spaceEngine.flight.endScale = 9.05;
+      spaceEngine.targetLogScale = 9.05;
+      renderSpaceDossier(null);
+    } else {
+      spaceEngine.flyTo(realm.targetId, realm.id !== 'earth');
+    }
+  });
+});
+
+document.querySelectorAll('.tw-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tw-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    spaceEngine.timeRate = parseFloat(btn.dataset.rate) || 0;
+  });
+});
+
+// ============================================================================
+// Astronomical Update Loop (Live Sky Mode)
 // ============================================================================
 
 function refreshSkyData() {
@@ -162,10 +462,10 @@ function updateLocationHUD() {
 
 function requestGPS(silent = false) {
   if (!('geolocation' in navigator)) {
-    if (!silent) showToast('Geolocation is not supported in this browser. Pick a city in Settings.');
+    if (!silent) showToast('Geolocation is not supported in this browser. Pick a site in Mission Settings.');
     return;
   }
-  if (!silent) showToast('Finding your GPS sky coordinates…', 2400);
+  if (!silent) showToast('Acquiring GPS sky coordinates…', 2400);
 
   navigator.geolocation.getCurrentPosition(
     pos => {
@@ -176,12 +476,12 @@ function requestGPS(silent = false) {
       };
       savePrefs();
       refreshSkyData();
-      if (!silent) showToast('Sky synced to your live GPS location.');
+      if (!silent) showToast('Sky synced to live GPS fix.');
     },
     err => {
       if (!silent) {
         const msg = err.code === 1
-          ? 'Location permission denied. You can choose a city in Sky Settings.'
+          ? 'Location permission denied. Pick a site in Mission Settings.'
           : 'Could not lock GPS signal. Using current location.';
         showToast(msg, 3800);
       }
@@ -214,7 +514,7 @@ async function enableARCamera() {
     state.arMode = true;
     syncControlUI();
     showToast('AR Camera active — point toward the night sky.');
-  } catch (err) {
+  } catch {
     state.arMode = false;
     syncControlUI();
     showToast('Could not open rear camera. Check Safari camera permissions.', 3800);
@@ -233,10 +533,11 @@ function disableARCamera() {
 }
 
 // ============================================================================
-// Tap Selection & Info Bottom Sheet
+// Live Sky Tap Selection & Info Bottom Sheet
 // ============================================================================
 
 function handleCanvasTap(x, y) {
+  if (state.mode !== 'sky') return;
   const hit = renderer.hitTest(x, y);
   if (!hit) {
     closeInfoSheet();
@@ -312,13 +613,23 @@ function renderInfoSheet(target) {
       <div class="stat-cell"><span class="stat-label">Distance</span><span class="stat-val">${b.dist}</span></div>
       <div class="stat-cell"><span class="stat-label">Altitude</span><span class="stat-val">${altStr}</span></div>
       <div class="stat-cell"><span class="stat-label">Direction</span><span class="stat-val">${azStr}</span></div>
-      <div class="stat-cell"><span class="stat-label">RA / Dec</span><span class="stat-val">${formatDec(b.dec)}</span></div>
+      <div class="stat-cell"><span class="stat-label">Declination</span><span class="stat-val">${formatDec(b.dec)}</span></div>
       <div class="stat-cell"><span class="stat-label">Status</span><span class="stat-val">${visStr}</span></div>
     `;
+
+    // Offer 3D Space fly-to shortcut for Solar System bodies
+    if (COSMIC_TARGET_MAP[b.id]) {
+      btnSheetConstellation.textContent = 'Visit in 3D Space';
+      btnSheetConstellation.classList.remove('hidden');
+      btnSheetConstellation.onclick = () => {
+        setMode('space');
+        spaceEngine.flyTo(b.id, true);
+      };
+    }
   } else if (target.kind === 'constellation') {
     const c = target.data;
-    sheetSwatch.style.background = '#e8c987';
-    sheetSwatch.style.color = '#e8c987';
+    sheetSwatch.style.background = '#3898ff';
+    sheetSwatch.style.color = '#3898ff';
     sheetName.textContent = c.name;
     sheetSubtitle.textContent = `${c.english} · Best in ${c.bestSeason}`;
     sheetDesc.textContent = c.desc;
@@ -329,7 +640,6 @@ function renderInfoSheet(target) {
       <div class="stat-cell"><span class="stat-label">Direction</span><span class="stat-val">${azStr}</span></div>
     `;
 
-    // Show brightest stars in this constellation as clickable chips
     const conStars = c.starIds
       .map(id => STAR_MAP[id])
       .filter(Boolean)
@@ -366,7 +676,7 @@ function renderInfoSheet(target) {
 function setGuideTarget(target) {
   state.guideTarget = target;
   if (target) {
-    guideBannerName.textContent = target.data.name;
+    guideBannerName.textContent = target.data.name.toUpperCase();
     guideBanner.classList.remove('hidden');
     const hz = getHorizontalForTarget(target);
     if (hz && camera.mode === 'manual') {
@@ -379,11 +689,26 @@ function setGuideTarget(target) {
 }
 
 // ============================================================================
-// Search Modal
+// Unified Search Modal (Live Sky + 3D Galaxies)
 // ============================================================================
 
 function getAllSearchEntries() {
   const entries = [];
+
+  for (const g of GALAXIES) {
+    entries.push({
+      kind: 'galaxy',
+      data: g,
+      name: g.name,
+      sub: `${g.catalog} · ${g.subtitle}`,
+      color: g.accent || '#3898ff',
+      alt: 45,
+      az: 0,
+      distBadge: g.distMly === 0 ? '3D HOME' : `${g.distMly} Mly`,
+      priority: 1,
+      searchText: `${g.name} ${g.shortName} ${g.catalog} ${g.constellation} galaxy 3d deep space`.toLowerCase()
+    });
+  }
 
   for (const body of solarSystem) {
     const hz = renderer.bodyCoords.get(body.id);
@@ -407,7 +732,7 @@ function getAllSearchEntries() {
       data: c,
       name: c.name,
       sub: `${c.english} · Constellation`,
-      color: '#e8c987',
+      color: '#3898ff',
       alt: hz ? hz.alt : -90,
       az: hz ? hz.az : 0,
       priority: 1,
@@ -440,7 +765,9 @@ function renderSearchResults() {
   let entries = getAllSearchEntries();
 
   if (state.searchFilter === 'visible' && !query) {
-    entries = entries.filter(e => e.alt > 2 && (e.kind !== 'star' || e.mag < 2.6));
+    entries = entries.filter(e => e.kind !== 'galaxy' && e.alt > 2 && (e.kind !== 'star' || e.mag < 2.6));
+  } else if (state.searchFilter === 'galaxy') {
+    entries = entries.filter(e => e.kind === 'galaxy');
   } else if (state.searchFilter === 'constellation') {
     entries = entries.filter(e => e.kind === 'constellation');
   } else if (state.searchFilter === 'body') {
@@ -457,6 +784,8 @@ function renderSearchResults() {
       if (aStarts !== bStarts) return aStarts - bStarts;
       return b.alt - a.alt;
     });
+  } else if (state.searchFilter === 'galaxy') {
+    entries.sort((a, b) => a.data.distMly - b.data.distMly);
   } else if (state.searchFilter === 'star') {
     entries.sort((a, b) => a.mag - b.mag);
   } else if (state.searchFilter === 'visible') {
@@ -469,7 +798,7 @@ function renderSearchResults() {
   searchResults.innerHTML = '';
 
   if (sliced.length === 0) {
-    searchResults.innerHTML = `<li class="search-empty">No celestial objects matched "${query}". Try searching Orion, Sirius, Jupiter, or Moon.</li>`;
+    searchResults.innerHTML = `<li class="search-empty">No celestial targets matched "${query}". Try Andromeda, Whirlpool, Orion, Sirius, or Saturn.</li>`;
     return;
   }
 
@@ -479,8 +808,13 @@ function renderSearchResults() {
     btn.type = 'button';
     btn.className = 'search-item';
 
+    const isGalaxy = item.kind === 'galaxy';
     const above = item.alt >= 0;
-    const altText = above ? `+${Math.round(item.alt)}° ${azToCompass(item.az)}` : 'Below horizon';
+    const altText = isGalaxy
+      ? `3D · ${item.distBadge}`
+      : above
+        ? `+${Math.round(item.alt)}° ${azToCompass(item.az)}`
+        : 'Below horizon';
 
     btn.innerHTML = `
       <span class="search-item-left">
@@ -490,14 +824,20 @@ function renderSearchResults() {
           <span class="search-item-sub">${item.sub}</span>
         </span>
       </span>
-      <span class="search-item-alt ${above ? 'above' : ''}">${altText}</span>
+      <span class="search-item-alt ${isGalaxy ? 'galaxy-tag' : above ? 'above' : ''}">${altText}</span>
     `;
 
     btn.addEventListener('click', () => {
       closeSearchModal();
-      const target = { kind: item.kind, data: item.data };
-      selectObject(target);
-      setGuideTarget(target);
+      if (isGalaxy) {
+        setMode('space');
+        spaceEngine.flyTo(item.data.id, true);
+      } else {
+        setMode('sky');
+        const target = { kind: item.kind, data: item.data };
+        selectObject(target);
+        setGuideTarget(target);
+      }
     });
 
     li.appendChild(btn);
@@ -506,6 +846,13 @@ function renderSearchResults() {
 }
 
 function openSearchModal() {
+  // Default to Galaxies tab when opening search from 3D Space mode
+  if (state.mode === 'space' && !searchInput.value.trim()) {
+    state.searchFilter = 'galaxy';
+    document.querySelectorAll('.tab-chip').forEach(t => {
+      t.classList.toggle('active', t.dataset.filter === 'galaxy');
+    });
+  }
   searchModal.classList.remove('hidden');
   renderSearchResults();
   setTimeout(() => searchInput.focus(), 80);
@@ -523,7 +870,7 @@ function syncControlUI() {
   const isCompass = camera.mode === 'compass';
   btnToggleCompass.classList.toggle('active', isCompass);
   btnToggleCompass.setAttribute('aria-pressed', String(isCompass));
-  centerCrosshair.classList.toggle('hidden', !isCompass);
+  centerCrosshair.classList.toggle('hidden', !isCompass || state.mode !== 'sky');
 
   btnToggleAR.classList.toggle('active', state.arMode);
   btnToggleAR.setAttribute('aria-pressed', String(state.arMode));
@@ -543,24 +890,32 @@ function syncControlUI() {
 }
 
 // Welcome Overlay Actions
+document.getElementById('btn-start-space').addEventListener('click', () => {
+  welcomeOverlay.classList.add('hidden');
+  setMode('space');
+  showToast('Drag to orbit Earth · Scroll/pinch out or pick any galaxy to warp!', 4200);
+});
+
 document.getElementById('btn-start-live').addEventListener('click', async () => {
   welcomeOverlay.classList.add('hidden');
+  setMode('sky');
   requestGPS(false);
   const res = await camera.enableCompass();
   if (!res.ok) {
     showToast(res.reason, 4500);
   } else {
-    showToast('Point your phone up at the sky! Tap any star for details.', 3600);
+    showToast('Point your phone up at the sky! Tap any star for telemetry.', 3600);
   }
 });
 
 document.getElementById('btn-start-manual').addEventListener('click', () => {
   welcomeOverlay.classList.add('hidden');
+  setMode('sky');
   requestGPS(true);
-  showToast('Drag to explore the sky · Pinch to zoom · Tap any star.', 3400);
+  showToast('Drag to explore the night sky · Switch to 3D Space anytime.', 3600);
 });
 
-// Bottom Dock Toggles
+// Bottom Dock Toggles (Live Sky)
 btnToggleCompass.addEventListener('click', async () => {
   if (camera.mode === 'compass') {
     camera.disableCompass();
@@ -573,11 +928,8 @@ btnToggleCompass.addEventListener('click', async () => {
 });
 
 btnToggleAR.addEventListener('click', () => {
-  if (state.arMode) {
-    disableARCamera();
-  } else {
-    enableARCamera();
-  }
+  if (state.arMode) disableARCamera();
+  else enableARCamera();
 });
 
 btnToggleForms.addEventListener('click', () => {
@@ -647,9 +999,7 @@ settingsModal.addEventListener('click', e => {
   if (e.target === settingsModal) closeSettings();
 });
 
-document.getElementById('btn-use-gps').addEventListener('click', () => {
-  requestGPS(false);
-});
+document.getElementById('btn-use-gps').addEventListener('click', () => requestGPS(false));
 
 document.querySelectorAll('#city-chips .chip-btn').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -660,7 +1010,7 @@ document.querySelectorAll('#city-chips .chip-btn').forEach(btn => {
     };
     savePrefs();
     refreshSkyData();
-    showToast(`Sky set to ${btn.dataset.name}.`);
+    showToast(`Observer coordinates set to ${btn.dataset.name}.`);
   });
 });
 
@@ -677,40 +1027,59 @@ toggleGridInput.addEventListener('change', () => {
   savePrefs();
 });
 
-// Escape key closes modals / sheet on desktop
+// Escape key closes modals / drawers
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     closeSearchModal();
     closeSettings();
     closeInfoSheet();
+    closeDestinationsSheet();
   }
 });
 
 // Handle Viewport Resize / Phone Orientation Flip
-window.addEventListener('resize', () => renderer.resize());
+window.addEventListener('resize', () => {
+  renderer.resize();
+  spaceEngine.resize();
+});
 
 // ============================================================================
 // Main 60 FPS Render Loop & Periodic Sky Refresh
 // ============================================================================
 
+buildSpaceDestinationsUI();
 syncControlUI();
 refreshSkyData();
+setMode('sky');
 
-// Update sky coordinates every 3 seconds to track Earth's rotation live
 setInterval(refreshSkyData, 3000);
 
 let lastHudUpdate = 0;
 function animate(timeMs) {
-  camera.update();
-  renderer.render(state, timeMs);
+  if (state.mode === 'space') {
+    spaceEngine.render(timeMs);
+    if (timeMs - lastHudUpdate > 90) {
+      lastHudUpdate = timeMs;
+      const tel = spaceEngine.getTelemetry();
+      spRealmLabel.textContent = tel.realm.toUpperCase();
+      spScaleVal.textContent = tel.scaleText;
 
-  // Update live heading telemetry ~12x/sec to keep DOM work minimal
-  if (timeMs - lastHudUpdate > 80) {
-    lastHudUpdate = timeMs;
-    const look = camera.getLookAltAz();
-    const azInt = Math.round(look.az) % 360;
-    const altInt = Math.round(look.alt);
-    hudHeading.textContent = `${String(azInt).padStart(3, '0')}° ${azToCompass(azInt)} · ${altInt >= 0 ? '+' : ''}${altInt}°`;
+      // Sync active cosmic scale breadcrumb pill
+      document.querySelectorAll('.scale-step').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.realm === tel.realmId);
+      });
+    }
+  } else {
+    camera.update();
+    renderer.render(state, timeMs);
+
+    if (timeMs - lastHudUpdate > 80) {
+      lastHudUpdate = timeMs;
+      const look = camera.getLookAltAz();
+      const azInt = Math.round(look.az) % 360;
+      const altInt = Math.round(look.alt);
+      hudHeading.textContent = `${String(azInt).padStart(3, '0')}° ${azToCompass(azInt)} · ${altInt >= 0 ? '+' : ''}${altInt}°`;
+    }
   }
 
   requestAnimationFrame(animate);
