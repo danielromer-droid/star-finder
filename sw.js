@@ -1,4 +1,4 @@
-const CACHE_NAME = 'star-finder-v2';
+const CACHE_NAME = 'star-finder-v3';
 
 const CORE_ASSETS = [
   './',
@@ -9,11 +9,23 @@ const CORE_ASSETS = [
   './js/astronomy.js',
   './js/sensors.js',
   './js/renderer.js',
+  './js/planet-webgl.js',
   './js/space-travel.js',
   './js/data/stars.js',
   './js/data/constellations.js',
   './js/data/background-stars.js',
   './js/data/cosmos.js',
+  './textures/sun.jpg',
+  './textures/mercury.jpg',
+  './textures/venus.jpg',
+  './textures/earth.jpg',
+  './textures/earth_night.jpg',
+  './textures/moon.jpg',
+  './textures/mars.jpg',
+  './textures/jupiter.jpg',
+  './textures/saturn.jpg',
+  './textures/uranus.jpg',
+  './textures/neptune.jpg',
   './icons/icon.svg',
   './icons/icon-180.png',
   './icons/icon-192.png',
