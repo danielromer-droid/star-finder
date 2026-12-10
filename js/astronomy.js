@@ -298,6 +298,8 @@ function computeMoon(d, sunLonDeg) {
     dec: eq.dec,
     mag: -12.6 + (1 - illumination / 100) * 6,
     dist: `${distKm.toLocaleString()} km`,
+    distKm,
+    helioLonDeg: norm360(lon),
     color: '#e8ecf2',
     phaseName,
     illumination,
@@ -359,7 +361,14 @@ const PLANET_ELEMENTS = [
 export function computeSolarSystem(date = new Date()) {
   // Schlyter epoch is 2000 Jan 0.0 UT = JD 2451543.5
   const d = getJulianDate(date) - 2451543.5;
+  const gmstDeg = getLocalSiderealTime(date, 0);
   const sun = computeSun(d);
+  sun.gmstDeg = gmstDeg;
+  sun.subsolarLat = sun.dec;
+  sun.subsolarLon = norm180(sun.ra * 15 - gmstDeg);
+  sun.earthHelioLonDeg = norm360(sun.lonsun + 180);
+  sun.geoDistAU = Math.hypot(sun.xs, sun.ys);
+
   const moon = computeMoon(d, sun.lonsun);
 
   const bodies = [sun, moon];
@@ -403,10 +412,54 @@ export function computeSolarSystem(date = new Date()) {
       dec: eq.dec,
       mag: p.magBase,
       dist: `${eq.distAU.toFixed(2)} AU`,
+      geoDistAU: eq.distAU,
+      helioDistAU: r,
+      helioLonDeg: norm360(Math.atan2(yh, xh) * RAD2DEG),
+      helioLatDeg: Math.atan2(zh, Math.hypot(xh, yh)) * RAD2DEG,
       color: p.color,
       desc: p.desc
     });
   }
 
   return bodies;
+}
+
+/** Offline privacy-preserving nearest-city lookup for GPS labels (~110 km threshold) */
+const WORLD_CITIES = [
+  ['New York', 40.71, -74.01], ['Los Angeles', 34.05, -118.24], ['San Francisco', 37.77, -122.42],
+  ['Chicago', 41.88, -87.63], ['Miami', 25.76, -80.19], ['Houston', 29.76, -95.37],
+  ['Toronto', 43.65, -79.38], ['Montreal', 45.50, -73.57], ['Quebec City', 46.81, -71.21],
+  ['Vancouver', 49.28, -123.12], ['Mexico City', 19.43, -99.13], ['Bogota', 4.71, -74.07],
+  ['Lima', -12.05, -77.04], ['Sao Paulo', -23.55, -46.63], ['Rio de Janeiro', -22.91, -43.17],
+  ['Buenos Aires', -34.60, -58.38], ['Santiago', -33.45, -70.67], ['London', 51.51, -0.13],
+  ['Paris', 48.86, 2.35], ['Lyon', 45.76, 4.84], ['Marseille', 43.30, 5.37],
+  ['Brussels', 50.85, 4.35], ['Geneva', 46.20, 6.14], ['Amsterdam', 52.37, 4.90],
+  ['Madrid', 40.42, -3.70], ['Barcelona', 41.39, 2.17], ['Lisbon', 38.72, -9.14],
+  ['Rome', 41.90, 12.50], ['Milan', 45.46, 9.19], ['Berlin', 52.52, 13.40],
+  ['Munich', 48.14, 11.58], ['Vienna', 48.21, 16.37], ['Stockholm', 59.33, 18.07],
+  ['Athens', 37.98, 23.73], ['Istanbul', 41.01, 28.98], ['Cairo', 30.04, 31.24],
+  ['Casablanca', 33.57, -7.59], ['Cape Town', -33.92, 18.42], ['Dubai', 25.20, 55.27],
+  ['Mumbai', 19.08, 72.88], ['New Delhi', 28.61, 77.21], ['Singapore', 1.35, 103.82],
+  ['Bangkok', 13.76, 100.50], ['Hong Kong', 22.32, 114.17], ['Beijing', 39.90, 116.41],
+  ['Shanghai', 31.23, 121.47], ['Seoul', 37.57, 126.98], ['Tokyo', 35.68, 139.65],
+  ['Sydney', -33.87, 151.21], ['Melbourne', -37.81, 144.96], ['Auckland', -36.85, 174.76]
+];
+
+export function findNearestCityName(lat, lon, maxDistKm = 110) {
+  let bestName = null;
+  let bestKm = maxDistKm;
+  const latR = lat * DEG2RAD;
+  for (const [name, cLat, cLon] of WORLD_CITIES) {
+    const dLat = (cLat - lat) * DEG2RAD;
+    const dLon = (cLon - lon) * DEG2RAD;
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(latR) * Math.cos(cLat * DEG2RAD) * Math.sin(dLon / 2) ** 2;
+    const km = 12742 * Math.asin(Math.min(1, Math.sqrt(a)));
+    if (km < bestKm) {
+      bestKm = km;
+      bestName = name;
+    }
+  }
+  return bestName;
 }
