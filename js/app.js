@@ -248,7 +248,7 @@ document.getElementById('btn-brand').addEventListener('click', () => {
 // ============================================================================
 
 const QUICK_DEST_IDS = [
-  'earth', 'moon', 'mars', 'saturn', 'sun',
+  'earth', 'moon', 'sun', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
   'milky-way', 'andromeda', 'whirlpool-m51', 'sombrero-m104',
   'centaurus-a', 'cigar-m82', 'pinwheel-m101', 'virgo-m87'
 ];
@@ -293,9 +293,12 @@ function buildSpaceDestinationsUI() {
       btn.type = 'button';
       btn.className = 'ds-row';
       const dotColor = item.accent || item.color || '#3898ff';
+      const dotHtml = item.tex
+        ? `<span class="ds-dot orb-tex" style="background-color:${dotColor};background-image:url('${item.tex}')"></span>`
+        : `<span class="ds-dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor}"></span>`;
       btn.innerHTML = `
         <span class="ds-row-left">
-          <span class="ds-dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor}"></span>
+          ${dotHtml}
           <span>
             <span class="ds-name">${item.name}</span>
             <span class="ds-sub">${item.subtitle}</span>
@@ -354,7 +357,9 @@ function renderSpaceDossier(target) {
     <div class="stat-cell"><span class="stat-label">Telemetry</span><span class="stat-val">${target.tempOrRedshift}</span></div>
   `;
 
-  btnSdWarp.textContent = target.id === spaceEngine.focusedId ? 'Center Orbit' : 'Warp Here';
+  const isFocusedOrHeadingHere =
+    target.id === spaceEngine.focusedId || spaceEngine.flight?.targetId === target.id;
+  btnSdWarp.textContent = isFocusedOrHeadingHere ? 'Center Orbit' : 'Warp Here';
   spaceDossier.classList.remove('hidden');
   document.body.classList.add('dossier-open');
 }
@@ -380,8 +385,14 @@ btnSdEarth.addEventListener('click', () => {
 });
 
 // Right-Side Circular 3D Controls
-document.getElementById('sp-zoom-in').addEventListener('click', () => spaceEngine.zoomBy(-0.65));
-document.getElementById('sp-zoom-out').addEventListener('click', () => spaceEngine.zoomBy(0.65));
+document.getElementById('sp-zoom-in').addEventListener('click', () => {
+  const step = spaceEngine.targetLogScale < 1.35 ? 0.28 : 0.65;
+  spaceEngine.zoomBy(-step);
+});
+document.getElementById('sp-zoom-out').addEventListener('click', () => {
+  const step = spaceEngine.targetLogScale < 1.1 ? 0.34 : 0.65;
+  spaceEngine.zoomBy(step);
+});
 document.getElementById('sp-home').addEventListener('click', () => {
   spaceEngine.returnToEarth();
   syncDestStripActive('earth');
@@ -404,19 +415,18 @@ document.querySelectorAll('.scale-step').forEach(btn => {
   btn.addEventListener('click', () => {
     const realm = COSMIC_REALMS.find(r => r.id === btn.dataset.realm);
     if (!realm) return;
-    if (realm.targetId === 'sol-sector') {
+    if (realm.id === 'solar') {
+      spaceEngine.flyTo('sun', false, 3.15);
+      renderSpaceDossier(null);
+    } else if (realm.targetId === 'sol-sector') {
       spaceEngine.targetFocusPos = [0, 0, 0];
       spaceEngine.focusedId = 'sun';
       spaceEngine.setLogScale(realm.logScale);
       renderSpaceDossier(null);
     } else if (realm.id === 'local-group') {
-      spaceEngine.flyTo('andromeda', true);
-      spaceEngine.flight.endScale = 7.95;
-      spaceEngine.targetLogScale = 7.95;
+      spaceEngine.flyTo('andromeda', true, 7.95);
     } else if (realm.id === 'deep-space') {
-      spaceEngine.flyTo('milky-way', false);
-      spaceEngine.flight.endScale = 9.05;
-      spaceEngine.targetLogScale = 9.05;
+      spaceEngine.flyTo('milky-way', false, 9.05);
       renderSpaceDossier(null);
     } else {
       spaceEngine.flyTo(realm.targetId, realm.id !== 'earth');
@@ -573,6 +583,8 @@ function renderInfoSheet(target) {
   sheetRelated.classList.add('hidden');
   sheetRelated.innerHTML = '';
   btnSheetConstellation.classList.add('hidden');
+  sheetSwatch.classList.remove('orb-tex');
+  sheetSwatch.style.backgroundImage = '';
 
   if (target.kind === 'star') {
     const s = target.data;
@@ -602,8 +614,13 @@ function renderInfoSheet(target) {
     }
   } else if (target.kind === 'body') {
     const b = target.data;
+    const cosmicBody = COSMIC_TARGET_MAP[b.id];
     sheetSwatch.style.background = b.color;
     sheetSwatch.style.color = b.color;
+    if (cosmicBody?.tex) {
+      sheetSwatch.classList.add('orb-tex');
+      sheetSwatch.style.backgroundImage = `url('${cosmicBody.tex}')`;
+    }
     sheetName.textContent = b.name;
     sheetSubtitle.textContent = b.subtitle;
     sheetDesc.textContent = b.desc;
@@ -617,9 +634,9 @@ function renderInfoSheet(target) {
       <div class="stat-cell"><span class="stat-label">Status</span><span class="stat-val">${visStr}</span></div>
     `;
 
-    // Offer 3D Space fly-to shortcut for Solar System bodies
-    if (COSMIC_TARGET_MAP[b.id]) {
-      btnSheetConstellation.textContent = 'Visit in 3D Space';
+    // Offer 3D Space close-up fly-to shortcut for Solar System bodies
+    if (cosmicBody) {
+      btnSheetConstellation.textContent = 'Explore in 3D';
       btnSheetConstellation.classList.remove('hidden');
       btnSheetConstellation.onclick = () => {
         setMode('space');
@@ -762,7 +779,8 @@ function getAllSearchEntries() {
 
 function renderSearchResults() {
   const query = searchInput.value.trim().toLowerCase();
-  let entries = getAllSearchEntries();
+  const allEntries = getAllSearchEntries();
+  let entries = allEntries;
 
   if (state.searchFilter === 'visible' && !query) {
     entries = entries.filter(e => e.kind !== 'galaxy' && e.alt > 2 && (e.kind !== 'star' || e.mag < 2.6));
@@ -778,6 +796,10 @@ function renderSearchResults() {
 
   if (query) {
     entries = entries.filter(e => e.searchText.includes(query));
+    // If the active tab filter hid matches for a typed query (e.g. searching "Mars" while on Galaxies tab), search everything!
+    if (entries.length === 0) {
+      entries = allEntries.filter(e => e.searchText.includes(query));
+    }
     entries.sort((a, b) => {
       const aStarts = a.name.toLowerCase().startsWith(query) ? 0 : 1;
       const bStarts = b.name.toLowerCase().startsWith(query) ? 0 : 1;
@@ -809,27 +831,34 @@ function renderSearchResults() {
     btn.className = 'search-item';
 
     const isGalaxy = item.kind === 'galaxy';
+    const cosmicBody = item.kind === 'body' ? COSMIC_TARGET_MAP[item.data.id] : null;
     const above = item.alt >= 0;
     const altText = isGalaxy
       ? `3D · ${item.distBadge}`
-      : above
-        ? `+${Math.round(item.alt)}° ${azToCompass(item.az)}`
-        : 'Below horizon';
+      : state.mode === 'space' && cosmicBody
+        ? `3D · ${cosmicBody.distanceLabel}`
+        : above
+          ? `+${Math.round(item.alt)}° ${azToCompass(item.az)}`
+          : 'Below horizon';
+
+    const dotHtml = cosmicBody?.tex
+      ? `<span class="search-dot orb-tex" style="background-color:${item.color};background-image:url('${cosmicBody.tex}')"></span>`
+      : `<span class="search-dot" style="background:${item.color};box-shadow:0 0 8px ${item.color}"></span>`;
 
     btn.innerHTML = `
       <span class="search-item-left">
-        <span class="search-dot" style="background:${item.color};box-shadow:0 0 8px ${item.color}"></span>
+        ${dotHtml}
         <span>
           <span class="search-item-name">${item.name}</span>
           <span class="search-item-sub">${item.sub}</span>
         </span>
       </span>
-      <span class="search-item-alt ${isGalaxy ? 'galaxy-tag' : above ? 'above' : ''}">${altText}</span>
+      <span class="search-item-alt ${isGalaxy || (state.mode === 'space' && cosmicBody) ? 'galaxy-tag' : above ? 'above' : ''}">${altText}</span>
     `;
 
     btn.addEventListener('click', () => {
       closeSearchModal();
-      if (isGalaxy) {
+      if (isGalaxy || (state.mode === 'space' && cosmicBody)) {
         setMode('space');
         spaceEngine.flyTo(item.data.id, true);
       } else {
@@ -846,11 +875,14 @@ function renderSearchResults() {
 }
 
 function openSearchModal() {
-  // Default to Galaxies tab when opening search from 3D Space mode
-  if (state.mode === 'space' && !searchInput.value.trim()) {
-    state.searchFilter = 'galaxy';
+  if (!searchInput.value.trim()) {
+    if (state.mode === 'space') {
+      state.searchFilter = 'all';
+    } else if (state.searchFilter === 'galaxy') {
+      state.searchFilter = 'visible';
+    }
     document.querySelectorAll('.tab-chip').forEach(t => {
-      t.classList.toggle('active', t.dataset.filter === 'galaxy');
+      t.classList.toggle('active', t.dataset.filter === state.searchFilter);
     });
   }
   searchModal.classList.remove('hidden');

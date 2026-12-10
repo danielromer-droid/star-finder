@@ -1160,9 +1160,48 @@ input {
     right: 12px;
     left: 12px;
     top: auto;
-    bottom: calc(96px + var(--safe-bottom));
+    bottom: calc(92px + var(--safe-bottom));
     width: auto;
-    max-height: 48dvh;
+    max-height: 44.5dvh;
+  }
+
+  .space-dossier .sd-head {
+    padding: 10px 13px 8px;
+  }
+
+  .space-dossier .sd-name {
+    font-size: 17px;
+  }
+
+  .space-dossier .sd-body {
+    padding: 9px 13px 11px;
+    gap: 8px;
+  }
+
+  .space-dossier .sd-desc {
+    font-size: 11.5px;
+    line-height: 1.42;
+  }
+
+  .space-dossier .sheet-stats {
+    gap: 5px;
+  }
+
+  .space-dossier .stat-cell {
+    padding: 6px 8px;
+  }
+
+  .space-dossier .stat-label {
+    font-size: 8.5px;
+  }
+
+  .space-dossier .stat-val {
+    font-size: 11.5px;
+  }
+
+  .space-dossier .btn-compact {
+    padding: 8px 10px;
+    font-size: 11px;
   }
 }
 
@@ -1221,6 +1260,31 @@ input {
   border-radius: 50%;
   flex-shrink: 0;
   box-shadow: 0 0 12px currentColor;
+}
+
+.sheet-swatch.orb-tex {
+  width: 36px;
+  height: 36px;
+  background-size: cover !important;
+  background-position: center !important;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset -8px -5px 12px rgba(0, 0, 0, 0.72),
+    inset 4px 3px 8px rgba(255, 255, 255, 0.16),
+    0 0 16px currentColor;
+}
+
+.ds-dot.orb-tex,
+.search-dot.orb-tex {
+  width: 22px;
+  height: 22px;
+  background-size: cover !important;
+  background-position: center !important;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset -5px -3px 7px rgba(0, 0, 0, 0.7),
+    inset 2px 2px 4px rgba(255, 255, 255, 0.14),
+    0 0 10px rgba(56, 152, 255, 0.35) !important;
 }
 
 .sheet-name {
