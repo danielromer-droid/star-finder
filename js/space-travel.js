@@ -313,12 +313,15 @@ export class SpaceTravelEngine {
     this.flight = null;
     this.warpEnergy = 0; // 0..1 drives relativistic starlight streaks
 
-    // Simulation toggles
+    // Simulation toggles & Live GPS Ephemeris state
     this.autoOrbit = true;
     this.showLabels = true;
-    this.timeRate = 1; // 1x, 10x, 100x, 1000x (0 = paused)
+    this.timeRate = 1; // 1x, 15x, 120x (0 = paused)
+    this.liveRealTime = true; // True = real UTC Earth day/night, Moon phase, and live planetary alignment right now!
     this.simDays = 0;
     this.earthRot = 1.02; // Initial longitude framing Americas daylight + Atlantic + Europe night lights
+    this.userLocation = null; // { lat, lon, label, isGps }
+    this.liveData = null;     // Real-time subsolar, lunar phase, heliocentric longitudes, and local sky visibility
     this.lastFrameMs = 0;
 
     // Hit-test cache updated each frame
@@ -636,6 +639,218 @@ export class SpaceTravelEngine {
     this.callbacks.onSelect?.(null);
   }
 
+  /** Sync live observer GPS location, real-time subsolar terminator, Moon phase, and heliocentric planetary longitudes */
+  setLiveEphemeris({ location, solarSystem = [], bodySky = {} }) {
+    if (location) {
+      this.userLocation = { ...location };
+    }
+    const helioLon = {};
+    let subsolarLat = 0;
+    let subsolarLon = -60;
+    let moonPhaseAngle = 115;
+    let moonIllum = 65;
+    let moonPhaseName = 'Waxing Gibbous';
+    let moonLonRad = 0.8;
+    let moonDistKm = 384400;
+
+    for (const b of solarSystem) {
+      if (b.id === 'sun') {
+        if (typeof b.subsolarLat === 'number') subsolarLat = b.subsolarLat;
+        if (typeof b.subsolarLon === 'number') subsolarLon = b.subsolarLon;
+        if (typeof b.earthHelioLonDeg === 'number') helioLon.earth = b.earthHelioLonDeg * DEG;
+      } else if (b.id === 'moon') {
+        if (typeof b.phaseAngle === 'number') moonPhaseAngle = b.phaseAngle;
+        if (typeof b.illumination === 'number') moonIllum = b.illumination;
+        if (b.phaseName) moonPhaseName = b.phaseName;
+        if (typeof b.helioLonDeg === 'number') moonLonRad = b.helioLonDeg * DEG;
+        if (typeof b.distKm === 'number') moonDistKm = b.distKm;
+      } else if (typeof b.helioLonDeg === 'number') {
+        helioLon[b.id] = b.helioLonDeg * DEG;
+      }
+    }
+
+    this.liveData = {
+      subsolarLat,
+      subsolarLon,
+      helioLon,
+      moonPhaseAngle,
+      moonIllum,
+      moonPhaseName,
+      moonLonRad,
+      moonDistKm,
+      bodySky
+    };
+  }
+
+  /** Snap simulation clock back to exact live real-time right now */
+  setLiveRealTime() {
+    this.liveRealTime = true;
+    this.simDays = 0;
+    this.timeRate = 1;
+  }
+
+  /** Current WebGL spin angle for Earth (shared identically by WebGL sphere, live solar vector, and GPS beacon) */
+  _earthSpinAngle() {
+    const spinSpeed = PLANET_VISUALS.earth?.spinSpeed ?? 0.085;
+    return -0.35 + this.earthRot * (spinSpeed / 0.075);
+  }
+
+  /** Convert geographic (latDeg, lonDeg) on Earth into Earth's rotated/tilted world-space unit vector */
+  _latLonToEarthWorld(latDeg, lonDeg) {
+    const lat = latDeg * DEG;
+    const lon = lonDeg * DEG;
+    const lx = Math.cos(lat) * Math.sin(lon);
+    const ly = Math.sin(lat);
+    const lz = Math.cos(lat) * Math.cos(lon);
+
+    // Match PlanetWebGLRenderer.renderBody identically: modelMat = RotZ(-tiltRad * 0.65) * RotY(spinAngle)
+    const spin = this._earthSpinAngle();
+    const cS = Math.cos(spin);
+    const sS = Math.sin(spin);
+    const sx = cS * lx + sS * lz;
+    const sy = ly;
+    const sz = -sS * lx + cS * lz;
+
+    const tilt = -(PLANET_VISUALS.earth.tiltDeg * DEG) * 0.65;
+    const cT = Math.cos(tilt);
+    const sT = Math.sin(tilt);
+    return [
+      cT * sx - sT * sy,
+      sT * sx + cT * sy,
+      sz
+    ];
+  }
+
+  /** Sub-pixel perspective projection of a world unit vector onto the rendered 3D WebGL Earth sphere */
+  _projectOnEarthGlobe(wx, wy, wz, cx, cy, R, basis) {
+    const camDistGL = 6.15;
+    const halfTan = Math.tan(12 * DEG);
+    const f = 1.0 / halfTan;
+    const sphereFrac = 1.0 / (Math.sqrt(camDistGL * camDistGL - 1.0) * halfTan);
+    const drawHalf = R / sphereFrac;
+
+    const dotBack = wx * basis.back[0] + wy * basis.back[1] + wz * basis.back[2];
+    const horizonDot = 1.0 / camDistGL;
+    if (dotBack <= horizonDot + 0.015) {
+      return { visible: false, x: cx, y: cy, dotBack };
+    }
+    const xc = wx * basis.right[0] + wy * basis.right[1] + wz * basis.right[2];
+    const yc = wx * basis.up[0] + wy * basis.up[1] + wz * basis.up[2];
+    const depth = camDistGL - dotBack;
+    const x = cx + ((xc * f) / depth) * drawHalf;
+    const y = cy - ((yc * f) / depth) * drawHalf;
+    return { visible: true, x, y, dotBack };
+  }
+
+  /** Smoothly rotate 3D Earth (and fly back to Earth if needed) so the observer's live GPS location faces dead-center */
+  focusOnLocation(latDeg, lonDeg, { flyIfAway = true, pauseOrbit = true, openEarthDossier = false } = {}) {
+    const [wx, wy, wz] = this._latLonToEarthWorld(latDeg, lonDeg);
+    const rawPitch = Math.asin(Math.max(-0.92, Math.min(0.92, wy)));
+    const rawYaw = Math.atan2(wx, wz);
+    const deltaYaw = ((rawYaw - this.yaw + Math.PI * 3) % TAU) - Math.PI;
+    const destYaw = this.yaw + deltaYaw;
+
+    if (pauseOrbit) {
+      this.autoOrbit = false;
+      this.callbacks.onAutoOrbitChange?.(false);
+    }
+
+    const awayFromEarth =
+      this.focusedId !== 'earth' ||
+      this.logScale > 1.35 ||
+      Math.hypot(...this.focusPos) > 0.1;
+
+    if (flyIfAway && awayFromEarth) {
+      this.flyTo('earth', openEarthDossier, 0.50);
+      if (this.flight) {
+        this.flight.endYaw = destYaw;
+        this.flight.endPitch = rawPitch;
+        this.targetYaw = destYaw;
+        this.targetPitch = rawPitch;
+      }
+    } else {
+      this.flight = null;
+      this.focusedId = 'earth';
+      this.targetFocusPos = [0, 0, 0];
+      this.targetYaw = destYaw;
+      this.targetPitch = rawPitch;
+      this.targetLogScale = Math.min(this.targetLogScale, 0.50);
+      if (openEarthDossier) {
+        this.selectedId = 'earth';
+        this.callbacks.onSelect?.(COSMIC_TARGET_MAP.earth);
+      }
+    }
+  }
+
+  _drawUserLocationBeacon(ctx, cx, cy, R, basis, sunWorld, weight, t) {
+    if (!this.userLocation || R < 38) return;
+    const { lat, lon, label, isGps } = this.userLocation;
+    const [wx, wy, wz] = this._latLonToEarthWorld(lat, lon);
+    const pt = this._projectOnEarthGlobe(wx, wy, wz, cx, cy, R, basis);
+    if (!pt.visible) return;
+
+    // Determine live local day/night right at the observer's coordinates
+    const sunDot = wx * sunWorld[0] + wy * sunWorld[1] + wz * sunWorld[2];
+    const phaseTag = sunDot > 0.08 ? 'DAY' : sunDot > -0.10 ? 'TWILIGHT' : 'NIGHT';
+    const shortLoc = (label || 'YOU')
+      .replace(/\s*\(GPS\)/gi, '')
+      .replace(/\s*\(Default\)/gi, '')
+      .replace(/^GPS\s+/i, '')
+      .trim();
+    const displayLoc = shortLoc.length > 18 ? `${shortLoc.slice(0, 17)}…` : shortLoc;
+
+    ctx.save();
+    ctx.globalAlpha = weight * Math.min(1, (pt.dotBack - 0.17) * 4.5);
+
+    // Animated expanding NASA radar pulse ring
+    const pulsePhase = (t * 0.85) % 1;
+    const pulseR = 5 + pulsePhase * 18;
+    ctx.strokeStyle = isGps ? `rgba(56, 232, 168, ${(1 - pulsePhase) * 0.85})` : `rgba(252, 61, 33, ${(1 - pulsePhase) * 0.85})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, pulseR, 0, TAU);
+    ctx.stroke();
+
+    // Inner glowing reticle ring
+    ctx.strokeStyle = isGps ? '#38e8a8' : '#fc3d21';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 6.2, 0, TAU);
+    ctx.stroke();
+
+    // Crisp bright core dot
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 2.7, 0, TAU);
+    ctx.fill();
+
+    // Leader pill tag showing observer city/GPS + live DAY/NIGHT
+    if (this.showLabels) {
+      const tagText = `${isGps ? 'GPS' : 'LOC'} · ${displayLoc.toUpperCase()} · ${phaseTag}`;
+      ctx.font = '600 9.5px "IBM Plex Mono", ui-monospace, monospace';
+      const tw = ctx.measureText(tagText).width;
+      const padX = 7;
+      const boxH = 19;
+      const bx = pt.x + 12;
+      const by = pt.y - boxH * 0.5;
+
+      ctx.fillStyle = 'rgba(6, 13, 28, 0.84)';
+      ctx.strokeStyle = isGps ? 'rgba(56, 232, 168, 0.72)' : 'rgba(252, 61, 33, 0.72)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw + padX * 2, boxH, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f4f7fc';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tagText, bx + padX, pt.y + 0.5);
+    }
+
+    ctx.restore();
+  }
+
   hitTest(px, py) {
     let best = null;
     let bestScore = Infinity;
@@ -761,9 +976,11 @@ export class SpaceTravelEngine {
     this.lastFrameMs = nowMs;
     const t = nowMs * 0.001;
 
-    // 1. Advance time simulation (planetary rotation & orbital motion)
-    this.earthRot += dt * 0.075 * (this.timeRate === 0 ? 0 : Math.min(18, Math.pow(this.timeRate, 0.42)));
-    this.simDays += dt * 2.4 * this.timeRate;
+    // 1. Advance time simulation (locked to live real-time UTC when liveRealTime is active)
+    if (!this.liveRealTime) {
+      this.earthRot += dt * 0.075 * (this.timeRate === 0 ? 0 : Math.min(18, Math.pow(this.timeRate, 0.42)));
+      this.simDays += dt * 2.4 * this.timeRate;
+    }
 
     // 2. Advance active warp flight OR smooth orbital damping
     if (this.flight) {
@@ -966,18 +1183,43 @@ export class SpaceTravelEngine {
     const cx = w * 0.5;
     const cy = h * 0.5 + this.centerYOffset;
 
-    // Camera-relative heroic 3/4 spacecraft illumination so every world stays vividly lit from any orbit angle
-    // (Earth uses a deeper side angle so both NASA Blue Marble day and Black Marble night city lights shine simultaneously!)
-    const sunR = bodyId === 'earth' ? -0.78 : -0.58;
-    const sunU = bodyId === 'earth' ? 0.24 : 0.30;
-    const sunB = bodyId === 'earth' ? 0.58 : 0.76;
-    const sunWorld = [
-      basis.right[0] * sunR + basis.up[0] * sunU + basis.back[0] * sunB,
-      basis.right[1] * sunR + basis.up[1] * sunU + basis.back[1] * sunB,
-      basis.right[2] * sunR + basis.up[2] * sunU + basis.back[2] * sunB
-    ];
-    const sunCamX = sunR;
-    const sunCamY = -sunU;
+    // Determine lighting vector:
+    // - Earth: TRUE real-time solar terminator right now (subsolarLat, subsolarLon) so day/night matches your GPS clock!
+    // - Moon:  TRUE live lunar phase tonight (hemisphere-accurate waxing/waning illumination!)
+    // - Other planets: heroic NASA spacecraft 3/4 illumination so every surface stays vividly inspectable
+    let sunWorld;
+    let sunCamX;
+    let sunCamY;
+
+    if (bodyId === 'earth' && this.liveData) {
+      sunWorld = this._latLonToEarthWorld(this.liveData.subsolarLat, this.liveData.subsolarLon);
+      sunCamX = sunWorld[0] * basis.right[0] + sunWorld[1] * basis.right[1] + sunWorld[2] * basis.right[2];
+      sunCamY = -(sunWorld[0] * basis.up[0] + sunWorld[1] * basis.up[1] + sunWorld[2] * basis.up[2]);
+    } else if (bodyId === 'moon' && this.liveData) {
+      const phaseRad = this.liveData.moonPhaseAngle * DEG;
+      const hemiSign = this.userLocation && this.userLocation.lat < 0 ? -1 : 1;
+      const sunR = hemiSign * Math.sin(phaseRad);
+      const sunU = 0.14;
+      const sunB = -Math.cos(phaseRad);
+      sunWorld = [
+        basis.right[0] * sunR + basis.up[0] * sunU + basis.back[0] * sunB,
+        basis.right[1] * sunR + basis.up[1] * sunU + basis.back[1] * sunB,
+        basis.right[2] * sunR + basis.up[2] * sunU + basis.back[2] * sunB
+      ];
+      sunCamX = sunR;
+      sunCamY = -sunU;
+    } else {
+      const sunR = bodyId === 'earth' ? -0.78 : -0.58;
+      const sunU = bodyId === 'earth' ? 0.24 : 0.30;
+      const sunB = bodyId === 'earth' ? 0.58 : 0.76;
+      sunWorld = [
+        basis.right[0] * sunR + basis.up[0] * sunU + basis.back[0] * sunB,
+        basis.right[1] * sunR + basis.up[1] * sunU + basis.back[1] * sunB,
+        basis.right[2] * sunR + basis.up[2] * sunU + basis.back[2] * sunB
+      ];
+      sunCamX = sunR;
+      sunCamY = -sunU;
+    }
 
     ctx.save();
     ctx.globalAlpha = weight;
@@ -988,7 +1230,7 @@ export class SpaceTravelEngine {
     const moonDist = 3.25;
 
     if (bodyId === 'earth') {
-      const moonAngle = 0.8 + this.simDays * 0.045;
+      const moonAngle = (this.liveData?.moonLonRad ?? 0.8) + this.simDays * 0.045;
       moonP = this._projectPoint(
         Math.cos(moonAngle) * moonDist,
         Math.sin(moonAngle) * moonDist * 0.16,
@@ -1064,6 +1306,9 @@ export class SpaceTravelEngine {
 
     // --- Body-specific foreground orbital companions (in front of central world) ---
     if (bodyId === 'earth') {
+      // Pin the user's live GPS / observer location directly onto the 3D Earth surface!
+      this._drawUserLocationBeacon(ctx, cx, cy, R, basis, sunWorld, weight, t);
+
       this._drawEarthOrbitRing(ctx, issR, issInc, camDist, focal, basis, 'rgba(80, 174, 255, 0.72)', 1.4, false);
       this._drawEarthOrbitRing(ctx, moonDist, 9 * DEG, camDist, focal, basis, 'rgba(196, 220, 248, 0.28)', 1.0, false);
 
@@ -1150,16 +1395,32 @@ export class SpaceTravelEngine {
       }
     }
 
-    // Crisp NASA-style world title below globe
+    // Crisp NASA-style world title below globe with live observer sky status
     if (this.showLabels && weight > 0.35 && R > 20) {
       const labelY = cy + (bodyId === 'saturn' ? R * 1.38 : R) + 18;
       ctx.font = '700 11.5px "Orbitron", system-ui, sans-serif';
       ctx.fillStyle = 'rgba(244, 247, 252, 0.94)';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      const titleText = bodyId === 'earth'
-        ? 'EARTH · LAUNCH ORIGIN'
-        : `${body.name.toUpperCase()} · ${body.distanceLabel.toUpperCase()}`;
+
+      const sky = this.liveData?.bodySky?.[bodyId];
+      let titleText;
+      if (bodyId === 'earth') {
+        const locName = (this.userLocation?.label || 'LAUNCH ORIGIN').replace(/\s*\(Default\)/i, '').toUpperCase();
+        titleText = `EARTH · LIVE · ${locName}`;
+      } else if (bodyId === 'moon' && this.liveData) {
+        const skyPart = sky
+          ? (sky.visible ? `+${Math.round(sky.alt)}° ${sky.compass} NOW` : 'BELOW HORIZON')
+          : `${this.liveData.moonDistKm.toLocaleString()} KM`;
+        titleText = `THE MOON · ${this.liveData.moonPhaseName.toUpperCase()} ${this.liveData.moonIllum}% · ${skyPart}`;
+      } else if (sky) {
+        const skyPart = sky.visible
+          ? `VISIBLE +${Math.round(sky.alt)}° ${sky.compass}`
+          : 'BELOW HORIZON';
+        titleText = `${body.name.toUpperCase()} · ${sky.dist.toUpperCase()} · ${skyPart}`;
+      } else {
+        titleText = `${body.name.toUpperCase()} · ${body.distanceLabel.toUpperCase()}`;
+      }
       ctx.fillText(titleText, cx, Math.min(h - 92, labelY));
     }
 
@@ -1384,13 +1645,16 @@ export class SpaceTravelEngine {
 
       if (this.showLabels) {
         const isFocus = this.selectedId === body.id || body.id === 'earth';
+        const sky = this.liveData?.bodySky?.[body.id];
+        const labelX = pt.x + (body.ringed ? r * 2.35 : r) + 7;
         ctx.font = isFocus
           ? '600 10.5px "Orbitron", system-ui, sans-serif'
           : '500 10px "IBM Plex Mono", ui-monospace, monospace';
         ctx.fillStyle = body.id === 'earth' ? '#6ec1ff' : isFocus ? '#ffffff' : 'rgba(210, 226, 248, 0.88)';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(body.name.toUpperCase(), pt.x + (body.ringed ? r * 2.35 : r) + 7, pt.y);
+        const suffix = sky && sky.visible && body.id !== 'earth' ? ` · +${Math.round(sky.alt)}° ${sky.compass}` : '';
+        ctx.fillText(`${body.name.toUpperCase()}${suffix}`, labelX, pt.y);
       }
 
       this.hitTargets.push({
@@ -1407,7 +1671,9 @@ export class SpaceTravelEngine {
 
   _getPlanetPos(body) {
     if (body.orbitR <= 0) return [0, 0, 0];
-    const angle = body.phase0 + (this.simDays / body.periodDays) * TAU;
+    const baseLon = this.liveData?.helioLon?.[body.id] ?? body.phase0;
+    // Prograde counter-clockwise heliocentric longitude viewed from ecliptic North (+Y)
+    const angle = -(baseLon + (this.simDays / body.periodDays) * TAU);
     const inc = body.inclination * DEG;
     return [
       Math.cos(angle) * body.orbitR,
