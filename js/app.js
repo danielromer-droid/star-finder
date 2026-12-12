@@ -29,10 +29,17 @@ import {
   getUpcomingEclipses,
   formatLightTime
 } from './orbital-intel.js';
+import {
+  LiveImageryManager,
+  IMAGERY_WORLDS,
+  getLiveAuroraMap
+} from './live-imagery.js';
 import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
+const APP_VERSION = 'v1.7';
+const APP_BUILD_DESC = 'Live Space Imagery & Orbital Radar';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -59,6 +66,8 @@ const state = {
   spaceSelected: null,
   spaceSelectedSatId: null,
   intelTab: 'passes',
+  imageryWorld: 'sun',
+  imageryIndex: 0,
   searchFilter: 'visible',
   compassOffsetDeg: 0,
   cinemaMode: false
@@ -111,12 +120,22 @@ const intelLocationSub = document.getElementById('intel-location-sub');
 const btnSpaceRadar = document.getElementById('btn-space-radar');
 const btnSkyRadar = document.getElementById('btn-sky-radar');
 
+const photoLightbox = document.getElementById('photo-lightbox');
+const lbBadge = document.getElementById('lb-badge');
+const lbTitle = document.getElementById('lb-title');
+const lbCredit = document.getElementById('lb-credit');
+const lbImg = document.getElementById('lb-img');
+const lbDesc = document.getElementById('lb-desc');
+
 const settingsModal = document.getElementById('settings-modal');
 const settingsCoords = document.getElementById('settings-coords');
 const compassOffsetSlider = document.getElementById('compass-offset-slider');
 const compassOffsetValue = document.getElementById('compass-offset-value');
 const toggleGridInput = document.getElementById('toggle-grid');
 const toggleOledInput = document.getElementById('toggle-oled');
+const appVersionBadge = document.getElementById('app-version-badge');
+const appBuildDetail = document.getElementById('app-build-detail');
+const btnCheckUpdate = document.getElementById('btn-check-update');
 
 const btnToggleCompass = document.getElementById('toggle-compass');
 const btnToggleAR = document.getElementById('toggle-ar');
@@ -134,6 +153,7 @@ const sdCatalog = document.getElementById('sd-catalog');
 const sdName = document.getElementById('sd-name');
 const sdSubtitle = document.getElementById('sd-subtitle');
 const sdLiveStrip = document.getElementById('sd-live-strip');
+const sdLivePhoto = document.getElementById('sd-live-photo');
 const sdDesc = document.getElementById('sd-desc');
 const sdStats = document.getElementById('sd-stats');
 const btnSdWarp = document.getElementById('btn-sd-warp');
@@ -195,10 +215,45 @@ function showToast(message, durationMs = 3400) {
   }, durationMs);
 }
 
-// Initialize Live Sky Camera, Live Sky Renderer, Orbital Intelligence, and 3D Space Travel Engine
+/** Graceful multi-step image fallback so live space photos never show a broken image icon offline */
+function bindSafeImgFallback(imgEl, { fallback, offlineFallback } = {}) {
+  if (!imgEl) return;
+  let step = 0;
+  imgEl.onerror = () => {
+    if (step === 0 && fallback && imgEl.src !== fallback) {
+      step = 1;
+      imgEl.src = fallback;
+    } else if (step <= 1 && offlineFallback && !imgEl.src.endsWith(offlineFallback.replace('./', ''))) {
+      step = 2;
+      imgEl.src = offlineFallback;
+    } else {
+      imgEl.onerror = null;
+    }
+  };
+}
+
+function openPhotoLightbox(item) {
+  if (!item || !photoLightbox) return;
+  lbBadge.textContent = item.badge || 'LIVE SPACE PHOTO';
+  lbBadge.className = `intel-pill ${/live|daily|sol/i.test(item.badge || '') ? 'is-live' : ''}`;
+  lbTitle.textContent = item.title || '';
+  lbCredit.textContent = item.credit || '';
+  lbDesc.textContent = item.desc || '';
+  lbImg.alt = item.title || 'Space photograph';
+  bindSafeImgFallback(lbImg, item);
+  lbImg.src = item.url;
+  photoLightbox.classList.remove('hidden');
+}
+
+function closePhotoLightbox() {
+  photoLightbox?.classList.add('hidden');
+}
+
+// Initialize Live Sky Camera, Live Sky Renderer, Orbital Intelligence, Live Imagery & 3D Space Travel Engine
 loadPrefs();
 
 const orbitalIntel = new OrbitalIntelligence();
+const liveImagery = new LiveImageryManager();
 
 const camera = new SkyCamera(
   canvas,
@@ -450,6 +505,36 @@ document.getElementById('btn-close-dest-sheet').addEventListener('click', closeD
 
 let latestBodySky = {};
 
+function updateDossierLivePhoto(bodyId) {
+  if (!sdLivePhoto) return;
+  const photo = bodyId ? liveImagery.getFeaturedPhotoForBody(bodyId, { now: new Date(), moonSky: latestBodySky.moon }) : null;
+  if (!photo) {
+    sdLivePhoto.classList.add('hidden');
+    sdLivePhoto.dataset.photoKey = '';
+    return;
+  }
+
+  const key = `${bodyId}:${photo.url}`;
+  if (sdLivePhoto.dataset.photoKey !== key) {
+    sdLivePhoto.dataset.photoKey = key;
+    sdLivePhoto.innerHTML = `
+      <img class="sd-live-photo-thumb" src="${photo.url}" alt="${photo.title}" decoding="sync">
+      <div class="sd-live-photo-info">
+        <span class="sd-live-photo-kicker">${photo.badge}</span>
+        <span class="sd-live-photo-title">${photo.title}</span>
+        <span class="sd-live-photo-cta">Tap for full gallery &amp; live views →</span>
+      </div>
+    `;
+    bindSafeImgFallback(sdLivePhoto.querySelector('img'), photo);
+  }
+  sdLivePhoto.onclick = () => {
+    state.imageryWorld = bodyId;
+    state.imageryIndex = 0;
+    openIntelModal('photos');
+  };
+  sdLivePhoto.classList.remove('hidden');
+}
+
 function renderSpaceDossier(target) {
   state.spaceSelected = target;
   if (!target || state.mode !== 'space') {
@@ -483,6 +568,7 @@ function renderSpaceDossier(target) {
     sdLiveStrip.className = 'sd-live-strip is-visible';
     sdLiveStrip.innerHTML = `<span class="sd-live-dot"></span><span>LIVE AT ${shortLoc.toUpperCase()} · ${dayPhase.toUpperCase()}${sunSky ? ` (SUN ${sunSky.alt >= 0 ? '+' : ''}${Math.round(sunSky.alt)}°)` : ''}</span>`;
     sdLiveStrip.classList.remove('hidden');
+    updateDossierLivePhoto('earth');
 
     sdStats.innerHTML = `
       <div class="stat-cell"><span class="stat-label">Your Position</span><span class="stat-val">${formatCoords(state.location.lat, state.location.lon)}</span></div>
@@ -503,6 +589,7 @@ function renderSpaceDossier(target) {
     sdLiveStrip.className = `sd-live-strip ${sky.visible ? 'is-visible' : ''}`;
     sdLiveStrip.innerHTML = `<span class="sd-live-dot"></span><span>${statusLabel} · ${altStr} · ${sky.dist}</span>`;
     sdLiveStrip.classList.remove('hidden');
+    updateDossierLivePhoto(target.id);
 
     if (target.id === 'moon' && sky.phaseName) {
       sdSubtitle.textContent = `${sky.phaseName} · ${sky.illumination}% Illuminated Tonight`;
@@ -531,6 +618,7 @@ function renderSpaceDossier(target) {
     btnSdEarth.classList.remove('btn-full');
   } else {
     sdLiveStrip.classList.add('hidden');
+    updateDossierLivePhoto(null);
     btnSdSky.classList.add('hidden');
     btnSdEarth.classList.remove('hidden');
     btnSdEarth.classList.add('btn-full');
@@ -582,6 +670,7 @@ function renderSatelliteDossier(satId) {
     ? `<span class="sd-live-dot"></span><span>OVERHEAD IN YOUR SKY · ${altStr} · ${Math.round(live.rangeKm).toLocaleString()} KM</span>`
     : `<span class="sd-live-dot"></span><span>NOW OVER ${live.region.toUpperCase()} · ${Math.round(live.altKm)} KM ALT · ${live.isSunlit ? 'SUNLIT' : 'ECLIPSED'}</span>`;
   sdLiveStrip.classList.remove('hidden');
+  updateDossierLivePhoto(null);
 
   sdStats.innerHTML = `
     <div class="stat-cell"><span class="stat-label">Altitude</span><span class="stat-val">${Math.round(live.altKm)} km</span></div>
@@ -1344,7 +1433,9 @@ function updatePassCountdownTick() {
 function renderIntelModal() {
   const now = new Date();
   const shortLoc = state.location.label.replace(/\s*\(Default\)/i, '');
-  const feedTag = orbitalIntel.liveTleLoaded || orbitalIntel.spaceWeather.live ? 'Live Space Feeds' : 'Offline Ephemeris';
+  const feedTag = orbitalIntel.liveTleLoaded || orbitalIntel.spaceWeather.live || liveImagery.marsLoaded || liveImagery.epicLoaded
+    ? 'Live Space Feeds'
+    : 'Offline Ephemeris';
   intelLocationSub.textContent = `${shortLoc} · ${formatCoords(state.location.lat, state.location.lon)} · ${feedTag}`;
 
   document.querySelectorAll('.intel-tab').forEach(tab => {
@@ -1355,6 +1446,8 @@ function renderIntelModal() {
 
   if (state.intelTab === 'passes') {
     renderIntelPassesTab(now);
+  } else if (state.intelTab === 'photos') {
+    renderIntelPhotosTab(now);
   } else if (state.intelTab === 'tonight') {
     renderIntelTonightTab(now);
   } else if (state.intelTab === 'weather') {
@@ -1362,6 +1455,106 @@ function renderIntelModal() {
   } else if (state.intelTab === 'layers') {
     renderIntelLayersTab();
   }
+}
+
+function renderIntelPhotosTab(now) {
+  const worldId = state.imageryWorld || 'sun';
+  const items = liveImagery.getItemsForWorld(worldId, { now, moonSky: latestBodySky.moon });
+  const safeIdx = Math.max(0, Math.min(items.length - 1, state.imageryIndex || 0));
+  state.imageryIndex = safeIdx;
+  const active = items[safeIdx];
+
+  let worldPills = '';
+  for (const w of IMAGERY_WORLDS) {
+    const isAct = w.id === worldId ? 'active' : '';
+    const liveDot = w.live ? '<span class="world-pill-live">LIVE</span>' : '';
+    worldPills += `
+      <button class="world-pill ${isAct}" type="button" data-img-world="${w.id}">
+        <span class="world-pill-dot" style="background:${w.color}"></span>
+        <span>${w.label}</span>
+        ${liveDot}
+      </button>
+    `;
+  }
+
+  let channelPills = '';
+  if (items.length > 1) {
+    items.forEach((it, idx) => {
+      channelPills += `<button class="channel-pill ${idx === safeIdx ? 'active' : ''}" type="button" data-img-idx="${idx}">${it.shortLabel}</button>`;
+    });
+  }
+
+  const isLiveBadge = active && /live|daily|sol/i.test(active.badge || '');
+  const html = `
+    <div>
+      <div class="intel-section-head">
+        <span class="intel-section-title">Live &amp; Daily Space Photography</span>
+        <span class="intel-pill is-live">NASA · NOAA · ESA</span>
+      </div>
+      <div class="live-world-strip" role="tablist" aria-label="Select Solar System world">
+        ${worldPills}
+      </div>
+    </div>
+
+    ${active ? `
+    <div class="live-cam-card">
+      <button id="btn-live-cam-zoom" class="live-cam-stage" type="button" aria-label="Open full-screen view of ${active.title}">
+        <img id="live-cam-img" src="${active.url}" alt="${active.title}" decoding="sync">
+        <span class="live-cam-zoom-hint">Tap to Zoom</span>
+      </button>
+      <div class="live-cam-meta">
+        <div class="live-cam-head">
+          <h3 class="live-cam-title">${active.title}</h3>
+          <span class="intel-pill ${isLiveBadge ? 'is-live' : ''}">${active.badge}</span>
+        </div>
+        <p class="live-cam-credit">${active.credit}</p>
+        <p class="live-cam-desc">${active.desc}</p>
+        ${channelPills ? `<div class="channel-strip" role="group" aria-label="Camera or wavelength filter">${channelPills}</div>` : ''}
+      </div>
+    </div>
+    ` : ''}
+
+    <div class="sd-actions">
+      <button id="btn-refresh-pics" class="btn-primary btn-compact" type="button">Refresh Live Feeds</button>
+      <button id="btn-pic-to-3d" class="btn-secondary btn-compact" type="button">Explore in 3D →</button>
+    </div>
+  `;
+
+  intelBody.innerHTML = html;
+
+  const imgEl = document.getElementById('live-cam-img');
+  if (imgEl && active) bindSafeImgFallback(imgEl, active);
+
+  document.getElementById('btn-live-cam-zoom')?.addEventListener('click', () => {
+    if (active) openPhotoLightbox(active);
+  });
+
+  intelBody.querySelectorAll('[data-img-world]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.imageryWorld = btn.dataset.imgWorld;
+      state.imageryIndex = 0;
+      renderIntelPhotosTab(new Date());
+    });
+  });
+
+  intelBody.querySelectorAll('[data-img-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.imageryIndex = Number(btn.dataset.imgIdx) || 0;
+      renderIntelPhotosTab(new Date());
+    });
+  });
+
+  document.getElementById('btn-refresh-pics')?.addEventListener('click', async () => {
+    showToast('Refreshing live NASA SDO, DSCOVR EPIC & Mars Perseverance imagery…', 2400);
+    await liveImagery.refreshLiveFeeds();
+    renderIntelPhotosTab(new Date());
+  });
+
+  document.getElementById('btn-pic-to-3d')?.addEventListener('click', () => {
+    closeIntelModal();
+    setMode('space');
+    spaceEngine.flyTo(worldId, true);
+  });
 }
 
 function renderIntelPassesTab(now) {
@@ -1623,6 +1816,7 @@ function renderIntelTonightTab(now) {
 function renderIntelWeatherTab() {
   const wx = orbitalIntel.spaceWeather;
   const aurora = orbitalIntel.getAuroraForecast(state.location.lat);
+  const auroraMap = getLiveAuroraMap(state.location.lat);
   const kpPct = Math.max(2, Math.min(98, (wx.kp / 9) * 100));
   const stormAlert = wx.stormLevel >= 1;
 
@@ -1660,22 +1854,38 @@ function renderIntelWeatherTab() {
       <p class="aurora-summary">${aurora.summary}</p>
     </div>
 
+    <div id="aurora-map-card" class="aurora-map-card" role="button" tabindex="0" aria-label="View full-size ${auroraMap.title}">
+      <img id="aurora-map-img" class="aurora-map-img" src="${auroraMap.url}" alt="${auroraMap.title}" decoding="sync">
+      <div class="aurora-map-foot">
+        <span>${auroraMap.title}</span>
+        <span class="intel-pill is-live">${auroraMap.badge}</span>
+      </div>
+    </div>
+
     <div class="sd-actions">
-      <button id="btn-refresh-wx" class="btn-primary btn-compact" type="button">Refresh Live NOAA &amp; TLE Feeds</button>
-      <button id="btn-wx-sun" class="btn-secondary btn-compact" type="button">Inspect 3D Sun →</button>
+      <button id="btn-refresh-wx" class="btn-primary btn-compact" type="button">Refresh Live Feeds</button>
+      <button id="btn-wx-sun-pics" class="btn-secondary btn-compact" type="button">Live Sun Pics →</button>
     </div>
   `;
 
+  const mapImg = document.getElementById('aurora-map-img');
+  const mapCard = document.getElementById('aurora-map-card');
+  if (mapImg && mapCard) {
+    mapImg.onerror = () => { mapCard.style.display = 'none'; };
+    mapCard.addEventListener('click', () => openPhotoLightbox(auroraMap));
+  }
+
   document.getElementById('btn-refresh-wx')?.addEventListener('click', async () => {
-    showToast('Refreshing live CelesTrak orbits & NOAA space weather…', 2200);
+    showToast('Refreshing live CelesTrak orbits, NOAA space weather & NASA imagery…', 2200);
     await refreshOrbitalFeeds();
     renderIntelModal();
   });
 
-  document.getElementById('btn-wx-sun')?.addEventListener('click', () => {
-    closeIntelModal();
-    setMode('space');
-    spaceEngine.flyTo('sun', true);
+  document.getElementById('btn-wx-sun-pics')?.addEventListener('click', () => {
+    state.imageryWorld = 'sun';
+    state.imageryIndex = 0;
+    state.intelTab = 'photos';
+    renderIntelModal();
   });
 }
 
@@ -1789,7 +1999,8 @@ function closeIntelModal() {
 async function refreshOrbitalFeeds() {
   await Promise.allSettled([
     orbitalIntel.refreshLiveOrbits(),
-    orbitalIntel.refreshSpaceWeather()
+    orbitalIntel.refreshSpaceWeather(),
+    liveImagery.refreshLiveFeeds()
   ]);
   refreshSkyData();
   if (!intelModal.classList.contains('hidden')) {
@@ -1935,8 +2146,26 @@ document.querySelectorAll('.tab-chip').forEach(tab => {
 });
 
 // Settings Modal Events
+async function syncVersionBox() {
+  if (appVersionBadge) appVersionBadge.textContent = APP_VERSION;
+  let cacheTag = '';
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      const sfCache = keys.filter(k => k.startsWith('star-finder-')).sort().pop();
+      if (sfCache) cacheTag = ` · Cache ${sfCache.replace('star-finder-', '')}`;
+    }
+  } catch {
+    // Ignore cache inspection errors in private browsing
+  }
+  if (appBuildDetail) {
+    appBuildDetail.textContent = `STAR FINDER ${APP_VERSION} · ${APP_BUILD_DESC}${cacheTag}`;
+  }
+}
+
 function openSettings() {
   updateLocationHUD();
+  syncVersionBox();
   settingsModal.classList.remove('hidden');
 }
 function closeSettings() {
@@ -1948,6 +2177,33 @@ document.getElementById('btn-location').addEventListener('click', openSettings);
 document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
 settingsModal.addEventListener('click', e => {
   if (e.target === settingsModal) closeSettings();
+});
+
+btnCheckUpdate?.addEventListener('click', async () => {
+  btnCheckUpdate.disabled = true;
+  btnCheckUpdate.textContent = 'Checking for latest update…';
+  showToast('Checking for latest Star Finder update…', 2600);
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.update().catch(() => {})));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k).catch(() => {})));
+    }
+  } catch {
+    // Reload cleanly regardless
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set('v', String(Date.now()));
+  window.location.replace(url.toString());
+});
+
+// Full-Screen Live Space Photo Lightbox Events
+document.getElementById('btn-close-lightbox')?.addEventListener('click', closePhotoLightbox);
+photoLightbox?.addEventListener('click', e => {
+  if (e.target === photoLightbox) closePhotoLightbox();
 });
 
 document.getElementById('btn-use-gps').addEventListener('click', () => {
@@ -2095,6 +2351,7 @@ async function toggleFullscreen() {
   }
 
   // Fallback for iPhone Safari, webviews, or browsers where native Fullscreen is unavailable:
+  closePhotoLightbox();
   closeSearchModal();
   closeIntelModal();
   closeSettings();
@@ -2108,6 +2365,7 @@ function toggleCinemaHud() {
   if (!getNativeFullscreenEl() && !state.cinemaMode) return;
   state.cinemaMode = !state.cinemaMode;
   if (state.cinemaMode) {
+    closePhotoLightbox();
     closeSearchModal();
     closeIntelModal();
     closeSettings();
@@ -2133,12 +2391,16 @@ document.addEventListener('webkitfullscreenchange', () => {
   syncFullscreenUI();
 });
 
-// Keyboard shortcuts: Escape closes modals/drawers/cinema, F toggles Full Screen, H hides HUD in Full Screen
+// Keyboard shortcuts: Escape closes lightbox/modals/drawers/cinema, F toggles Full Screen, H hides HUD in Full Screen
 window.addEventListener('keydown', e => {
   const tag = e.target?.tagName;
   const typing = tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable;
 
   if (e.key === 'Escape') {
+    if (photoLightbox && !photoLightbox.classList.contains('hidden')) {
+      closePhotoLightbox();
+      return;
+    }
     const hadModal =
       !searchModal.classList.contains('hidden') ||
       !intelModal.classList.contains('hidden') ||
