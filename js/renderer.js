@@ -154,7 +154,7 @@ export class SkyRenderer {
     if (state.arMode) {
       this._drawARVignette(ctx, w, h);
     } else {
-      this._drawNightSkyBackdrop(ctx, w, h);
+      this._drawNightSkyBackdrop(ctx, w, h, Boolean(state.oledBlack));
       this._drawMilkyWay(ctx, w, h);
     }
 
@@ -200,6 +200,9 @@ export class SkyRenderer {
     // 8. Solar System Bodies (Sun, Moon, Planets)
     this._drawSolarSystem(ctx, w, h, state);
 
+    // 8b. Live Overhead Space Stations & Active Meteor Shower Radiant
+    this._drawLiveSkyOverlays(ctx, w, h, state, t);
+
     // 9. Active Selection Reticle
     if (state.selected) {
       this._drawSelectionReticle(ctx, w, h, state.selected, t);
@@ -213,7 +216,12 @@ export class SkyRenderer {
     ctx.restore();
   }
 
-  _drawNightSkyBackdrop(ctx, w, h) {
+  _drawNightSkyBackdrop(ctx, w, h, oledBlack = false) {
+    if (oledBlack) {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+      return;
+    }
     // Deep ink-navy sky gradient tilted subtly by look altitude
     const look = this.camera.getLookAltAz();
     const horizonShift = Math.max(-0.5, Math.min(0.6, look.alt / 90));
@@ -788,11 +796,84 @@ export class SkyRenderer {
     ctx.restore();
   }
 
+  /** Render live overhead space stations (ISS/Tiangong/Hubble) and active guided meteor radiants in Live Sky */
+  _drawLiveSkyOverlays(ctx, w, h, state, t) {
+    // 1. Live Overhead Space Stations (above horizon OR actively guided)
+    const sats = state.liveSatellites || [];
+    for (const s of sats) {
+      const isGuided = state.guideTarget?.kind === 'satellite' && state.guideTarget.data.id === s.sat.id;
+      if (s.alt < -2 && !isGuided) continue;
+      const enu = altAzToENU(s.alt, s.az);
+      const p = this.camera.project(enu, w, h);
+      if (!p.visible || p.zfwd <= 0.08) continue;
+
+      ctx.save();
+      const pulse = 7 + 2.5 * Math.sin(t * 4.5);
+      ctx.strokeStyle = s.sat.color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (state.showLabels || isGuided) {
+        ctx.font = '600 10px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.fillStyle = s.sat.color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const altSign = s.alt >= 0 ? '+' : '';
+        ctx.fillText(`${s.sat.shortName.toUpperCase()} · ${altSign}${Math.round(s.alt)}°`, p.x + 12, p.y);
+      }
+      ctx.restore();
+    }
+
+    // 2. Active Guided Meteor Shower Radiant Burst Reticle
+    if (state.guideTarget?.kind === 'radiant') {
+      const rData = state.guideTarget.data;
+      if (typeof rData.alt === 'number' && typeof rData.az === 'number') {
+        const p = this.camera.project(altAzToENU(rData.alt, rData.az), w, h);
+        if (p.visible && p.zfwd > 0.08) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(56, 232, 168, 0.85)';
+          ctx.lineWidth = 1.4;
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2 + t * 0.25;
+            const r0 = 7 + 2 * Math.sin(t * 3);
+            const r1 = 20 + 4 * Math.sin(t * 3 + i);
+            ctx.beginPath();
+            ctx.moveTo(p.x + Math.cos(a) * r0, p.y + Math.sin(a) * r0);
+            ctx.lineTo(p.x + Math.cos(a) * r1, p.y + Math.sin(a) * r1);
+            ctx.stroke();
+          }
+          ctx.font = '700 10px "Orbitron", system-ui, sans-serif';
+          ctx.fillStyle = '#5ef0b8';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          const radiantLabel = /radiant/i.test(rData.name)
+            ? rData.name.toUpperCase()
+            : `${rData.name.toUpperCase()} RADIANT`;
+          ctx.fillText(radiantLabel, p.x, p.y + 24);
+          ctx.restore();
+        }
+      }
+    }
+  }
+
   _getTargetENU(target) {
     if (!target) return null;
     if (target.kind === 'star') return this.starCoords.get(target.data.id);
     if (target.kind === 'body') return this.bodyCoords.get(target.data.id);
     if (target.kind === 'constellation') return this.conCoords.get(target.data.id);
+    if (target.kind === 'satellite' || target.kind === 'radiant') {
+      const d = target.data;
+      if (typeof d.alt === 'number' && typeof d.az === 'number') {
+        return { alt: d.alt, az: d.az, enu: altAzToENU(d.alt, d.az) };
+      }
+    }
     return null;
   }
 

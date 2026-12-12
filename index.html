@@ -96,6 +96,10 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M2 12h20"/><path d="M12 2a14 14 0 0 1 0 20 14 14 0 0 1 0-20"/></svg>
           <span>Destinations</span>
         </button>
+        <button id="btn-space-radar" class="dest-all-btn radar-btn" type="button" aria-label="Open Orbital Radar, live satellites, space weather, and tonight's sky" title="Orbital Radar & Tonight's Sky">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12 18.5 5.5"/></svg>
+          <span>Radar</span>
+        </button>
         <div id="space-dest-strip" class="dest-strip" role="group" aria-label="Quick 3D space destinations"></div>
 
         <!-- Full Destinations Drawer Sheet -->
@@ -203,6 +207,10 @@
       <button id="toggle-labels" class="dock-btn active" type="button" aria-pressed="true">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
         <span>Names</span>
+      </button>
+      <button id="btn-sky-radar" class="dock-btn radar-dock-btn" type="button" aria-label="Open Orbital Radar and Tonight's Sky">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12 18.5 5.5"/></svg>
+        <span>Radar</span>
       </button>
     </nav>
 
@@ -329,6 +337,29 @@
       </div>
     </section>
 
+    <!-- Orbital Radar & Tonight's Sky Intelligence Hub Modal -->
+    <section id="intel-modal" class="modal-backdrop hidden" aria-label="Orbital Radar and Tonight's Sky Intelligence">
+      <div class="modal-panel intel-panel">
+        <div class="modal-header intel-header">
+          <div class="intel-title-wrap">
+            <span class="intel-kicker">ORBITAL INTELLIGENCE · LIVE TELEMETRY</span>
+            <h2 class="modal-title">ORBITAL RADAR</h2>
+            <p id="intel-location-sub" class="intel-sub">New York · Live Orbital Feeds</p>
+          </div>
+          <button id="btn-close-intel" class="modal-close-text" type="button">DONE</button>
+        </div>
+
+        <div class="intel-tabs" role="tablist" aria-label="Orbital Radar sections">
+          <button class="intel-tab active" data-tab="passes" type="button" role="tab" aria-selected="true">Passes</button>
+          <button class="intel-tab" data-tab="tonight" type="button" role="tab" aria-selected="false">Tonight</button>
+          <button class="intel-tab" data-tab="weather" type="button" role="tab" aria-selected="false">Space Wx</button>
+          <button class="intel-tab" data-tab="layers" type="button" role="tab" aria-selected="false">3D Layers</button>
+        </div>
+
+        <div id="intel-body" class="intel-body"></div>
+      </div>
+    </section>
+
     <!-- Settings, Location & Compass Calibration Modal -->
     <section id="settings-modal" class="modal-backdrop hidden" aria-label="Sky settings and location">
       <div class="modal-panel settings-panel">
@@ -375,6 +406,17 @@
             </div>
             <label class="switch">
               <input id="toggle-grid" type="checkbox">
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="setting-group setting-toggle-row">
+            <div>
+              <span class="setting-label">OLED Pure-Black Dark Sky</span>
+              <p class="setting-hint">True #000000 backdrop to save iPhone OLED battery &amp; protect night vision.</p>
+            </div>
+            <label class="switch">
+              <input id="toggle-oled" type="checkbox">
               <span class="switch-track"></span>
             </label>
           </div>

@@ -1961,14 +1961,713 @@ body.fs-cinema .guide-banner {
   }
 }
 
+@media (max-width: 440px) {
+  .bottom-dock {
+    gap: 2px;
+    padding: 5px;
+  }
+  .dock-btn {
+    min-width: 50px;
+    padding: 7px 5px;
+    font-size: 8.8px;
+  }
+}
+
 @media (max-width: 390px) {
   .brand-wordmark {
     height: 8.2px;
   }
   .dock-btn {
-    min-width: 52px;
-    padding: 7px 6px;
-    font-size: 9px;
+    min-width: 46px;
+    padding: 7px 4px;
+    font-size: 8.2px;
+  }
+  .dest-all-btn {
+    padding: 0 9px;
+    font-size: 10px;
   }
 }
+
+/* ==========================================================================
+   Orbital Radar & Tonight's Sky Intelligence Hub
+   ========================================================================== */
+
+.radar-btn {
+  border-color: rgba(56, 232, 168, 0.36);
+  background: rgba(10, 34, 44, 0.86);
+  color: #6df5c1;
+}
+
+.radar-btn:hover {
+  border-color: rgba(56, 232, 168, 0.72);
+  background: rgba(16, 56, 62, 0.94);
+  color: #ffffff;
+}
+
+.radar-dock-btn {
+  color: #6df5c1;
+}
+
+.radar-dock-btn:hover,
+.radar-dock-btn.active {
+  background: rgba(20, 158, 114, 0.22);
+  border-color: rgba(56, 232, 168, 0.45);
+  color: #9effda;
+}
+
+.intel-panel {
+  max-width: 540px;
+  min-height: min(68dvh, 560px);
+  max-height: min(86dvh, 710px);
+}
+
+.intel-header {
+  align-items: flex-start;
+  padding-bottom: 11px;
+}
+
+.intel-title-wrap {
+  min-width: 0;
+}
+
+.intel-kicker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  color: #5ef0b8;
+  margin-bottom: 2px;
+}
+
+.intel-sub {
+  margin: 3px 0 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.intel-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 9px 14px;
+  border-bottom: 1px solid rgba(164, 196, 236, 0.1);
+  flex-shrink: 0;
+}
+
+.intel-tab {
+  border: 1px solid var(--border-hairline);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 7px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.intel-tab:hover {
+  color: var(--text-primary);
+  background: var(--surface-subtle);
+}
+
+.intel-tab.active,
+.intel-tab.active:hover {
+  background: var(--nasa-blue);
+  border-color: var(--nasa-blue-bright);
+  color: #ffffff;
+}
+
+@media (max-width: 440px) {
+  .intel-tabs {
+    gap: 4px;
+    padding: 8px 10px;
+  }
+  .intel-tab {
+    font-size: 8.8px;
+    padding: 7px 2px;
+    letter-spacing: 0.02em;
+  }
+}
+
+.intel-body {
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+.intel-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.intel-section-title {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.intel-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.intel-pill.is-live {
+  border-color: rgba(56, 232, 168, 0.48);
+  background: rgba(16, 86, 66, 0.36);
+  color: #6df5c1;
+}
+
+.intel-pill.is-alert {
+  border-color: rgba(252, 61, 33, 0.55);
+  background: rgba(252, 61, 33, 0.18);
+  color: #ff8e7a;
+}
+
+/* Pass Hero Countdown Card */
+.pass-hero {
+  padding: 14px 15px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, rgba(11, 61, 145, 0.34), rgba(14, 30, 58, 0.72));
+  border: 1px solid var(--border-blue);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pass-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pass-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #7cc4ff;
+}
+
+.pass-sat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pass-countdown {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 6vw, 29px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.pass-hero-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: #cfe0f6;
+  line-height: 1.45;
+}
+
+.pass-hero-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Live Stations Grid */
+.station-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 460px) {
+  .station-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.station-card {
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.station-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.station-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.station-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  line-height: 1.42;
+}
+
+.station-meta strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.station-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.intel-mini-btn {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(14, 24, 44, 0.72);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.intel-mini-btn:hover {
+  background: var(--nasa-blue-soft);
+  border-color: var(--border-blue);
+  color: #ffffff;
+}
+
+.intel-mini-btn.accent {
+  border-color: rgba(56, 232, 168, 0.42);
+  color: #6df5c1;
+}
+
+.intel-mini-btn.accent:hover {
+  background: rgba(20, 158, 114, 0.28);
+  border-color: #38e8a8;
+  color: #ffffff;
+}
+
+/* Upcoming Passes Table */
+.pass-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pass-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: var(--surface-subtle);
+  border: 1px solid rgba(164, 196, 236, 0.11);
+}
+
+.pass-row-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pass-row-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.pass-row-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.pass-row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.pass-time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.quality-badge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.quality-badge.q-great {
+  background: rgba(20, 158, 114, 0.25);
+  border: 1px solid rgba(56, 232, 168, 0.5);
+  color: #6df5c1;
+}
+
+.quality-badge.q-good {
+  background: var(--nasa-blue-soft);
+  border: 1px solid var(--border-blue);
+  color: #82c8ff;
+}
+
+.quality-badge.q-day {
+  background: rgba(148, 166, 194, 0.12);
+  border: 1px solid rgba(148, 166, 194, 0.25);
+  color: var(--text-secondary);
+}
+
+/* Tonight's Sky Cards (Sun/Moon Rise-Set, Meteor Showers, Planet Light-Times, Eclipses) */
+.sun-moon-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ephem-card {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ephem-title {
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ephem-row {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.ephem-row strong {
+  color: var(--text-primary);
+}
+
+.shower-list,
+.eclipse-list,
+.planet-light-list,
+.layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.shower-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shower-card.is-active {
+  border-color: rgba(56, 232, 168, 0.45);
+  background: linear-gradient(135deg, rgba(16, 76, 62, 0.24), rgba(14, 24, 44, 0.6));
+}
+
+.shower-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shower-name {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.shower-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.planet-light-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr 0.85fr;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(164, 196, 236, 0.1);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.planet-light-row:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-blue);
+}
+
+.pl-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pl-sky {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.pl-sky.is-up {
+  color: #6df5c1;
+}
+
+.pl-light {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: #7cc4ff;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.eclipse-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: var(--surface-subtle);
+  border: 1px solid rgba(164, 196, 236, 0.1);
+}
+
+/* Space Weather (NOAA SWPC) */
+.kp-hero {
+  padding: 15px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(11, 40, 88, 0.45), rgba(10, 18, 36, 0.82));
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.kp-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.kp-big {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-meter {
+  position: relative;
+  height: 11px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #1ea97c 0%, #52d17a 36%, #f4c430 56%, #ff7b29 76%, #fc3d21 100%);
+  overflow: visible;
+}
+
+.kp-marker {
+  position: absolute;
+  top: -4px;
+  width: 5px;
+  height: 19px;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+  transform: translateX(-50%);
+}
+
+.kp-scale-labels {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.wx-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.aurora-card {
+  padding: 13px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--border-hairline);
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.aurora-card.aurora-high {
+  border-color: rgba(56, 232, 168, 0.6);
+  background: linear-gradient(135deg, rgba(16, 118, 84, 0.34), rgba(14, 34, 58, 0.65));
+}
+
+.aurora-card.aurora-mid {
+  border-color: rgba(255, 184, 77, 0.5);
+  background: rgba(112, 74, 18, 0.24);
+}
+
+.aurora-status {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text-primary);
+}
+
+.aurora-card.aurora-high .aurora-status {
+  color: #6df5c1;
+}
+
+.aurora-summary {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #cfe0f6;
+}
+
+/* 3D Layers Tab */
+.layer-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 13px;
+  border-radius: 13px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.layer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.layer-name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.layer-desc {
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   OLED Pure-Black Dark-Sky Mode
+   ========================================================================== */
+
+body.oled-black {
+  --bg-deep: #000000;
+  --surface-glass: rgba(0, 0, 0, 0.88);
+  --surface-glass-strong: rgba(2, 4, 8, 0.97);
+  --surface-subtle: rgba(164, 196, 236, 0.06);
+  background: #000000;
+}
+
+body.oled-black .sky-stage,
+body.oled-black .modal-panel,
+body.oled-black .welcome-overlay {
+  background: #000000;
+}
+
 

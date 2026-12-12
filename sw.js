@@ -1,4 +1,4 @@
-const CACHE_NAME = 'star-finder-v5';
+const CACHE_NAME = 'star-finder-v6';
 
 const CORE_ASSETS = [
   './',
@@ -10,11 +10,13 @@ const CORE_ASSETS = [
   './js/sensors.js',
   './js/renderer.js',
   './js/planet-webgl.js',
+  './js/orbital-intel.js',
   './js/space-travel.js',
   './js/data/stars.js',
   './js/data/constellations.js',
   './js/data/background-stars.js',
   './js/data/cosmos.js',
+  './js/data/landmarks.js',
   './textures/sun.jpg',
   './textures/mercury.jpg',
   './textures/venus.jpg',
