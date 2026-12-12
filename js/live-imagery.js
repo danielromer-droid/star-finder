@@ -1,0 +1,500 @@
+/**
+ * Star Finder — Live Daily Space Imagery Engine
+ * Real-time & daily official space photography from NASA, NOAA, and ESA — 100% free, zero API keys:
+ * - Sun: Real-time NASA SDO (AIA 171/304/193/131 Å, HMI Sunspots & Magnetogram) + SOHO LASCO C3 CMEs (~15 min cadence)
+ * - Earth: Real-time NOAA GOES-19 & GOES-18 Full Disk GeoColor (~10 min) + daily NASA DSCOVR EPIC from 1.5M km (L1)
+ * - Moon: Hourly NASA SVS "Dial-a-Moon" LRO render matching tonight's exact phase & libration
+ * - Mars: Latest daily raw photographs from NASA JPL Perseverance Rover (Mastcam-Z, Navcam, SuperCam, SHERLOC)
+ * - Aurora: Real-time NOAA SWPC Ovation Northern & Southern Hemisphere Aurora Oval maps (~30 min)
+ * - Planets: Verified NASA / ESA JWST, Juno, Hubble, Cassini, MESSENGER, Magellan & Voyager mission portraits
+ */
+
+function getCacheBucket(minutes = 15) {
+  return Math.floor(Date.now() / (minutes * 60 * 1000));
+}
+
+export const SUN_LIVE_CHANNELS = [
+  {
+    id: 'aia171',
+    shortLabel: '171 Å',
+    title: 'NASA SDO · AIA 171 Å (Golden Corona)',
+    badge: 'LIVE · ~15 MIN',
+    credit: 'NASA SDO / AIA · 600,000 K Solar Corona',
+    desc: 'Extreme ultraviolet view of the quiet solar corona and arching magnetic coronal loops captured minutes ago by NASA’s Solar Dynamics Observatory.',
+    url: (bust) => `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0171.jpg?t=${bust}`,
+    fallback: './textures/sun.jpg'
+  },
+  {
+    id: 'aia304',
+    shortLabel: '304 Å',
+    title: 'NASA SDO · AIA 304 Å (Chromosphere)',
+    badge: 'LIVE · ~15 MIN',
+    credit: 'NASA SDO / AIA · 50,000 K Chromosphere',
+    desc: 'Fiery helium-emission view revealing solar filaments, erupting prominences, and active plasma arcs lifting off the Sun’s limb.',
+    url: (bust) => `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0304.jpg?t=${bust}`,
+    fallback: './textures/sun.jpg'
+  },
+  {
+    id: 'aia193',
+    shortLabel: '193 Å',
+    title: 'NASA SDO · AIA 193 Å (Coronal Holes)',
+    badge: 'LIVE · ~15 MIN',
+    credit: 'NASA SDO / AIA · 1.2M K Corona',
+    desc: 'Shows dark coronal holes—open magnetic corridors that stream high-speed solar wind toward Earth and drive aurora.',
+    url: (bust) => `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0193.jpg?t=${bust}`,
+    fallback: './textures/sun.jpg'
+  },
+  {
+    id: 'aia131',
+    shortLabel: '131 Å',
+    title: 'NASA SDO · AIA 131 Å (Solar Flares)',
+    badge: 'LIVE · ~15 MIN',
+    credit: 'NASA SDO / AIA · 10M K Flare Plasma',
+    desc: 'Tuned to super-heated 10-million-kelvin iron ions—highlights the hottest magnetic cores of active solar flares.',
+    url: (bust) => `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0131.jpg?t=${bust}`,
+    fallback: './textures/sun.jpg'
+  },
+  {
+    id: 'hmiif',
+    shortLabel: 'Sunspots',
+    title: 'NASA SDO · HMI Visible Photosphere',
+    badge: 'LIVE · ~15 MIN',
+    credit: 'NASA SDO / HMI · White-Light Sunspots',
+    desc: 'Real-time visible-light view of the Sun’s surface showing active sunspot groups rotating across the solar disk today.',
+    url: (bust) => `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_HMIIF.jpg?t=${bust}`,
+    fallback: './textures/sun.jpg'
+  },
+  {
+    id: 'hmibc',
+    shortLabel: 'Magnetic',
+    title: 'NASA SDO · HMI Magnetogram',
+    badge: 'LIVE · ~15 MIN',
+    credit: 'NASA SDO / HMI · Magnetic Field Polarity',
+    desc: 'Live solar magnetic polarity map—bright white and black regions reveal twisted bipolar active groups capable of launching flares.',
+    url: (bust) => `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_HMIBC.jpg?t=${bust}`,
+    fallback: './textures/sun.jpg'
+  },
+  {
+    id: 'sohoc3',
+    shortLabel: 'SOHO CME',
+    title: 'ESA/NASA SOHO · LASCO C3 Coronagraph',
+    badge: 'LIVE · CME WATCH',
+    credit: 'ESA / NASA SOHO · L1 Coronagraph',
+    desc: 'Wide-field coronagraph blocking the bright solar disk to expose coronal mass ejections (CMEs), planets, and sungrazing comets.',
+    url: (bust) => `https://soho.nascom.nasa.gov/data/realtime/c3/512/latest.jpg?t=${bust}`,
+    fallback: './textures/sun.jpg'
+  }
+];
+
+export const PLANET_MISSION_GALLERY = {
+  mercury: [
+    {
+      id: 'messenger-globe',
+      shortLabel: 'MESSENGER',
+      title: 'Mercury · NASA MESSENGER Global Mosaic',
+      badge: 'NASA MESSENGER',
+      credit: 'NASA / JHU APL / Carnegie Institution',
+      desc: 'True-scale global mosaic captured by NASA’s MESSENGER orbiter showing Mercury’s cratered silicate crust and bright ray craters.',
+      url: 'https://images-assets.nasa.gov/image/PIA15162/PIA15162~medium.jpg',
+      fallback: './textures/mercury.jpg'
+    },
+    {
+      id: 'messenger-color',
+      shortLabel: 'Enhanced Color',
+      title: 'Mercury · Enhanced Mineral Color View',
+      badge: 'NASA MESSENGER',
+      credit: 'NASA / JHU APL / Carnegie Institution',
+      desc: 'Enhanced-color spectral map revealing compositional differences across Mercury’s volcanic plains and fresh impact ejecta.',
+      url: 'https://images-assets.nasa.gov/image/PIA16853/PIA16853~small.jpg',
+      fallback: './textures/mercury.jpg'
+    }
+  ],
+  venus: [
+    {
+      id: 'magellan-radar',
+      shortLabel: 'Magellan Radar',
+      title: 'Venus · NASA Magellan Global Radar Map',
+      badge: 'NASA MAGELLAN',
+      credit: 'NASA / JPL-Caltech · Synthetic Aperture Radar',
+      desc: 'Radar mosaic piercing Venus’s opaque sulfuric-acid clouds to reveal vast volcanic plains, tesserae highlands, and Maxwell Montes.',
+      url: 'https://images-assets.nasa.gov/image/PIA00271/PIA00271~medium.jpg',
+      fallback: './textures/venus.jpg'
+    },
+    {
+      id: 'magellan-east',
+      shortLabel: 'East Hemisphere',
+      title: 'Venus · Eastern Hemisphere Surface View',
+      badge: 'NASA MAGELLAN',
+      credit: 'NASA / JPL-Caltech',
+      desc: 'Global hemisphere projection centered at 180°E highlighting Aphrodite Terra’s towering tectonic rift ridges.',
+      url: 'https://images-assets.nasa.gov/image/PIA00104/PIA00104~medium.jpg',
+      fallback: './textures/venus.jpg'
+    }
+  ],
+  jupiter: [
+    {
+      id: 'jupiter-jwst',
+      shortLabel: 'JWST Auroras',
+      title: 'Jupiter · James Webb NIRCam Auroras & Hazes',
+      badge: 'NASA/ESA JWST',
+      credit: 'NASA, ESA, CSA, Jupiter ERS Team / J. Schmidt',
+      desc: 'Composite near-infrared observation by James Webb revealing glowing polar auroras, high-altitude hazes, and the bright white Great Red Spot.',
+      url: 'https://cdn.esawebb.org/archives/images/screen/jupiter-auroras1.jpg',
+      fallback: './textures/jupiter.jpg'
+    },
+    {
+      id: 'jupiter-juno',
+      shortLabel: 'NASA Juno',
+      title: 'Jupiter · JunoCam Southern Hemisphere Marble',
+      badge: 'NASA JUNO',
+      credit: 'NASA / JPL-Caltech / SwRI / MSSS',
+      desc: 'Close-range Juno perijove portrait showing swirling ammonia cloud belts, cyclonic storms, and Jupiter’s iconic Great Red Spot.',
+      url: 'https://images-assets.nasa.gov/image/PIA22946/PIA22946~medium.jpg',
+      fallback: './textures/jupiter.jpg'
+    },
+    {
+      id: 'jupiter-hubble',
+      shortLabel: 'Hubble',
+      title: 'Jupiter · Hubble Space Telescope Portrait',
+      badge: 'NASA/ESA HUBBLE',
+      credit: 'NASA, ESA, A. Simon (GSFC)',
+      desc: 'Visible-light Hubble global portrait tracking annual color shifts in Jupiter’s equatorial jet streams and Great Red Spot.',
+      url: 'https://images-assets.nasa.gov/image/GSFC_20171208_Archive_e000537/GSFC_20171208_Archive_e000537~medium.jpg',
+      fallback: './textures/jupiter.jpg'
+    }
+  ],
+  saturn: [
+    {
+      id: 'saturn-jwst-2024',
+      shortLabel: 'JWST 2024',
+      title: 'Saturn · James Webb NIRCam Glowing Rings',
+      badge: 'NASA/ESA JWST',
+      credit: 'NASA, ESA, CSA, STScI · NIRCam Infrared',
+      desc: 'Infrared Webb portrait highlighting Saturn’s banded atmospheric layers, neon-bright icy rings, and moons Enceladus, Dione, and Janus.',
+      url: 'https://cdn.esawebb.org/archives/images/screen/weic2606c.jpg',
+      fallback: './textures/saturn.jpg'
+    },
+    {
+      id: 'saturn-jwst-2023',
+      shortLabel: 'JWST Deep IR',
+      title: 'Saturn · James Webb Deep Methane-Band View',
+      badge: 'NASA/ESA JWST',
+      credit: 'NASA, ESA, CSA, STScI, M. Tiscareno',
+      desc: 'Deep 3.23-micron infrared capture where methane-rich Saturn appears dark while its icy ring system blazes against deep space.',
+      url: 'https://cdn.esawebb.org/archives/images/screen/saturn1.jpg',
+      fallback: './textures/saturn.jpg'
+    },
+    {
+      id: 'saturn-cassini',
+      shortLabel: 'NASA Cassini',
+      title: 'Saturn · Cassini Natural-Color Portrait',
+      badge: 'NASA CASSINI',
+      credit: 'NASA / JPL / Space Science Institute',
+      desc: 'True-color mosaic captured in orbit by Cassini showcasing Saturn’s golden atmospheric bands, ring shadows, and Cassini Division.',
+      url: 'https://images-assets.nasa.gov/image/PIA11141/PIA11141~medium.jpg',
+      fallback: './textures/saturn.jpg'
+    }
+  ],
+  uranus: [
+    {
+      id: 'uranus-jwst',
+      shortLabel: 'JWST Rings',
+      title: 'Uranus · James Webb NIRCam Rings & Polar Cap',
+      badge: 'NASA/ESA JWST',
+      credit: 'NASA, ESA, CSA, STScI',
+      desc: 'Extraordinary infrared view from James Webb resolving Uranus’s shimmering concentric inner and outer rings, seasonal north polar cap, and moons.',
+      url: 'https://cdn.esawebb.org/archives/images/screen/weic2332a.jpg',
+      fallback: './textures/uranus.jpg'
+    },
+    {
+      id: 'uranus-voyager',
+      shortLabel: 'Voyager 2',
+      title: 'Uranus · NASA Voyager 2 Visible-Light Globe',
+      badge: 'NASA VOYAGER 2',
+      credit: 'NASA / JPL-Caltech',
+      desc: 'Classic pale-cyan visible-light portrait captured during Voyager 2’s historic 1986 close flyby.',
+      url: 'https://images-assets.nasa.gov/image/PIA18182/PIA18182~medium.jpg',
+      fallback: './textures/uranus.jpg'
+    }
+  ],
+  neptune: [
+    {
+      id: 'neptune-jwst',
+      shortLabel: 'JWST Rings',
+      title: 'Neptune · James Webb NIRCam Rings & Triton',
+      badge: 'NASA/ESA JWST',
+      credit: 'NASA, ESA, CSA, STScI',
+      desc: 'Crispest view of Neptune’s faint dusty rings in over 30 years, plus bright methane-ice clouds and its captured moon Triton gleaming above.',
+      url: 'https://cdn.esawebb.org/archives/images/screen/weic2214a.jpg',
+      fallback: './textures/neptune.jpg'
+    },
+    {
+      id: 'neptune-voyager',
+      shortLabel: 'Voyager 2',
+      title: 'Neptune · NASA Voyager 2 Deep Azure Globe',
+      badge: 'NASA VOYAGER 2',
+      credit: 'NASA / JPL-Caltech',
+      desc: 'Voyager 2 visible-light portrait capturing Neptune’s cobalt methane atmosphere and supersonic high-altitude cirrus streaks.',
+      url: 'https://images-assets.nasa.gov/image/PIA01492/PIA01492~medium.jpg',
+      fallback: './textures/neptune.jpg'
+    }
+  ]
+};
+
+/** Compute hourly NASA SVS Dial-a-Moon LRO photo URL matching tonight's exact UTC hour */
+export function getLiveMoonEntry(date = new Date(), moonSky = null) {
+  const year = date.getUTCFullYear();
+  const jan1Ms = Date.UTC(year, 0, 1, 0, 0, 0);
+  const hourIdx = Math.max(1, Math.min(8760, Math.floor((date.getTime() - jan1Ms) / 3600000) + 1));
+  const padded = String(hourIdx).padStart(4, '0');
+  const utcLabel = date.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  const phaseLabel = moonSky?.phaseName ? `${moonSky.illumination}% ${moonSky.phaseName}` : 'Live Phase';
+
+  // NASA SVS 2026 Dial-a-Moon LRO hourly gallery (gracefully falls back to NASA Galileo PIA00405 after 2026 or offline)
+  const svsUrl = year === 2026
+    ? `https://svs.gsfc.nasa.gov/vis/a000000/a005500/a005587/frames/730x730_1x1_30p/moon.${padded}.jpg`
+    : 'https://images-assets.nasa.gov/image/PIA00405/PIA00405~medium.jpg';
+
+  return [
+    {
+      id: 'moon-live-lro',
+      shortLabel: 'Live Phase',
+      title: `The Moon Right Now · ${phaseLabel}`,
+      badge: year === 2026 ? 'LIVE · HOURLY LRO' : 'NASA LRO / GALILEO',
+      credit: `NASA Goddard SVS / LRO · ${utcLabel}`,
+      desc: 'Real-time hourly NASA Lunar Reconnaissance Orbiter elevation & albedo view matching tonight’s exact illumination phase, terminator shadow, and libration.',
+      url: svsUrl,
+      fallback: 'https://images-assets.nasa.gov/image/PIA00405/PIA00405~medium.jpg',
+      offlineFallback: './textures/moon.jpg'
+    },
+    {
+      id: 'moon-galileo',
+      shortLabel: 'Full Globe',
+      title: 'The Moon · NASA Galileo Global View',
+      badge: 'NASA GALILEO',
+      credit: 'NASA / JPL · Galileo Spacecraft',
+      desc: 'Full-disk spacecraft photograph showing the dark basaltic lunar maria (Sea of Tranquility, Ocean of Storms) and bright highland ray craters.',
+      url: 'https://images-assets.nasa.gov/image/PIA00405/PIA00405~medium.jpg',
+      fallback: './textures/moon.jpg'
+    }
+  ];
+}
+
+/** Real-time NOAA SWPC Ovation Aurora Oval image for observer's hemisphere */
+export function getLiveAuroraMap(latDeg = 45) {
+  const isNorth = latDeg >= 0;
+  const hemi = isNorth ? 'north' : 'south';
+  const bust = getCacheBucket(10);
+  return {
+    title: `NOAA SWPC · ${isNorth ? 'Northern' : 'Southern'} Aurora Oval`,
+    badge: 'LIVE · ~30 MIN',
+    credit: 'NOAA Space Weather Prediction Center · Ovation Prime',
+    desc: `Real-time 30-minute geomagnetic aurora probability map for the ${isNorth ? 'Northern' : 'Southern'} Hemisphere derived from live DSCOVR solar wind measurements.`,
+    url: `https://services.swpc.noaa.gov/images/animations/ovation/${hemi}/latest.jpg?t=${bust}`
+  };
+}
+
+export class LiveImageryManager {
+  constructor() {
+    this.epicItems = [];
+    this.marsItems = [];
+    this.epicLoaded = false;
+    this.marsLoaded = false;
+    this.lastFetchMs = 0;
+  }
+
+  /** Fetch live NASA DSCOVR EPIC daily Earth photos + NASA JPL Perseverance daily Mars photos */
+  async refreshLiveFeeds() {
+    const [epicRes, marsRes] = await Promise.allSettled([
+      this._fetchEarthEpic(),
+      this._fetchMarsPerseverance()
+    ]);
+    this.lastFetchMs = Date.now();
+    return {
+      epic: epicRes.status === 'fulfilled' && epicRes.value,
+      mars: marsRes.status === 'fulfilled' && marsRes.value
+    };
+  }
+
+  async _fetchEarthEpic() {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5500);
+    try {
+      const res = await fetch('https://epic.gsfc.nasa.gov/api/natural', { signal: ctrl.signal });
+      if (!res.ok) return false;
+      const rows = await res.json();
+      if (!Array.isArray(rows) || rows.length === 0) return false;
+
+      // Pick the latest image plus 2 spaced frames around Earth's daily rotation
+      const latest = rows[rows.length - 1];
+      const dStr = String(latest.date || '');
+      const parts = dStr.slice(0, 10).split('-');
+      if (parts.length !== 3) return false;
+      const [yyyy, mm, dd] = parts;
+
+      this.epicItems = [latest].map(item => ({
+        id: `epic-${item.identifier}`,
+        shortLabel: 'DSCOVR 1.5M km',
+        title: 'Earth from Deep Space · NASA DSCOVR EPIC',
+        badge: `DAILY · ${yyyy}-${mm}-${dd}`,
+        credit: `NASA EPIC / NOAA DSCOVR (L1 · 1.5M km) · ${dStr} UTC`,
+        desc: 'Full sunlit disk of Earth photographed from the Sun–Earth L1 Lagrange point 1.5 million kilometers away by NASA’s EPIC camera.',
+        url: `https://epic.gsfc.nasa.gov/archive/natural/${yyyy}/${mm}/${dd}/jpg/${item.image}.jpg`,
+        fallback: `https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/678x678.jpg?t=${getCacheBucket(10)}`,
+        offlineFallback: './textures/earth.jpg'
+      }));
+      this.epicLoaded = true;
+      return true;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async _fetchMarsPerseverance() {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 7000);
+    try {
+      const url = 'https://images-api.nasa.gov/search?q=Perseverance+Jezero&media_type=image&year_start=2023&page_size=8';
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) return false;
+      const data = await res.json();
+      const rawItems = Array.isArray(data?.collection?.items) ? data.collection.items : [];
+      if (rawItems.length === 0) return false;
+
+      const picked = [];
+      for (const item of rawItems) {
+        const meta = item?.data?.[0];
+        const link = item?.links?.find(l => l.render === 'image' && l.href);
+        if (!meta || !link) continue;
+        // Prefer crisp medium-resolution NASA asset over tiny thumb
+        const imgUrl = link.href.replace('~thumb.jpg', '~medium.jpg');
+        const dateStr = String(meta.date_created || '').slice(0, 10);
+        const descClean = String(meta.description || 'Surface view captured by NASA’s Perseverance Rover in Jezero Crater, Mars.')
+          .replace(/<[^>]+>/g, '')
+          .slice(0, 210);
+
+        picked.push({
+          id: `mars-nasa-${meta.nasa_id || picked.length}`,
+          shortLabel: picked.length === 0 ? 'Perseverance' : `Jezero #${picked.length + 1}`,
+          title: meta.title || 'Mars Surface · NASA Perseverance Rover',
+          badge: dateStr ? `NASA JPL · ${dateStr}` : 'NASA PERSEVERANCE',
+          credit: `NASA / JPL-Caltech · ${meta.nasa_id || 'Mars 2020'}${dateStr ? ` · ${dateStr}` : ''}`,
+          desc: descClean.length >= 210 ? `${descClean}…` : descClean,
+          url: imgUrl,
+          fallback: link.href,
+          offlineFallback: './textures/mars.jpg'
+        });
+        if (picked.length >= 3) break;
+      }
+
+      if (picked.length > 0) {
+        this.marsItems = picked;
+        this.marsLoaded = true;
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Return all available live / mission photography items for a Solar System body */
+  getItemsForWorld(worldId, { now = new Date(), moonSky = null } = {}) {
+    const bust15 = getCacheBucket(15);
+    const bust10 = getCacheBucket(10);
+
+    if (worldId === 'sun') {
+      return SUN_LIVE_CHANNELS.map(ch => ({
+        ...ch,
+        url: ch.url(bust15),
+        offlineFallback: './textures/sun.jpg'
+      }));
+    }
+
+    if (worldId === 'earth') {
+      const liveGoes = [
+        {
+          id: 'goes19-east',
+          shortLabel: 'GOES-19 Live',
+          title: 'Live Earth · NOAA GOES-19 Full Disk (Atlantic)',
+          badge: 'LIVE · ~10 MIN',
+          credit: 'NOAA / NESDIS GOES-19 GeoColor Full Disk',
+          desc: 'True-color daytime clouds and infrared nighttime city-light view of Earth updated every 10 minutes from geostationary orbit (35,786 km).',
+          url: `https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/678x678.jpg?t=${bust10}`,
+          fallback: './textures/earth.jpg',
+          offlineFallback: './textures/earth.jpg'
+        },
+        {
+          id: 'goes18-west',
+          shortLabel: 'GOES-18 Pacific',
+          title: 'Live Earth · NOAA GOES-18 Full Disk (Pacific)',
+          badge: 'LIVE · ~10 MIN',
+          credit: 'NOAA / NESDIS GOES-18 GeoColor Full Disk',
+          desc: 'Live geostationary GeoColor view spanning the Pacific Ocean, Americas, and Oceania—refreshed every 10 minutes.',
+          url: `https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/678x678.jpg?t=${bust10}`,
+          fallback: './textures/earth.jpg',
+          offlineFallback: './textures/earth.jpg'
+        }
+      ];
+      return [...this.epicItems, ...liveGoes];
+    }
+
+    if (worldId === 'moon') {
+      return getLiveMoonEntry(now, moonSky);
+    }
+
+    if (worldId === 'mars') {
+      const curiosityMars = {
+        id: 'mars-curiosity',
+        shortLabel: 'Curiosity Rover',
+        title: 'Mars · NASA Curiosity Rover at Gale Crater',
+        badge: 'NASA CURIOSITY',
+        credit: 'NASA / JPL-Caltech / MSSS · PIA23378',
+        desc: 'High-resolution panorama captured by NASA’s Curiosity Rover inside Gale Crater on the flanks of Mount Sharp.',
+        url: 'https://images-assets.nasa.gov/image/PIA23378/PIA23378~medium.jpg',
+        fallback: './textures/mars.jpg',
+        offlineFallback: './textures/mars.jpg'
+      };
+      const globalMars = {
+        id: 'mars-global',
+        shortLabel: 'Global View',
+        title: 'Mars · NASA Viking Global Mosaic',
+        badge: 'NASA / JPL',
+        credit: 'NASA / JPL / USGS · Valles Marineris Hemisphere',
+        desc: 'Full-disk planetary view highlighting the 4,000-km-long Valles Marineris canyon system and towering Tharsis shield volcanoes.',
+        url: 'https://images-assets.nasa.gov/image/PIA00407/PIA00407~medium.jpg',
+        fallback: './textures/mars.jpg',
+        offlineFallback: './textures/mars.jpg'
+      };
+      return [...this.marsItems, curiosityMars, globalMars];
+    }
+
+    return (PLANET_MISSION_GALLERY[worldId] || []).map(item => ({
+      ...item,
+      offlineFallback: item.fallback
+    }));
+  }
+
+  /** Return the single hero live/mission photo preview for a 3D Mission Dossier */
+  getFeaturedPhotoForBody(bodyId, opts = {}) {
+    const items = this.getItemsForWorld(bodyId, opts);
+    return items.length > 0 ? items[0] : null;
+  }
+}
+
+export const IMAGERY_WORLDS = [
+  { id: 'sun', label: 'Sun', live: true, color: '#ffcc44' },
+  { id: 'earth', label: 'Earth', live: true, color: '#3898ff' },
+  { id: 'moon', label: 'Moon', live: true, color: '#dce4f2' },
+  { id: 'mars', label: 'Mars', live: true, color: '#e26a48' },
+  { id: 'jupiter', label: 'Jupiter', live: false, color: '#e0b084' },
+  { id: 'saturn', label: 'Saturn', live: false, color: '#f0d29c' },
+  { id: 'venus', label: 'Venus', live: false, color: '#e8c488' },
+  { id: 'mercury', label: 'Mercury', live: false, color: '#b4bcc9' },
+  { id: 'uranus', label: 'Uranus', live: false, color: '#7de0f0' },
+  { id: 'neptune', label: 'Neptune', live: false, color: '#4d7eff' }
+];

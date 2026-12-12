@@ -1,4 +1,4 @@
-const CACHE_NAME = 'star-finder-v6';
+const CACHE_NAME = 'star-finder-v7';
 
 const CORE_ASSETS = [
   './',
@@ -11,6 +11,7 @@ const CORE_ASSETS = [
   './js/renderer.js',
   './js/planet-webgl.js',
   './js/orbital-intel.js',
+  './js/live-imagery.js',
   './js/space-travel.js',
   './js/data/stars.js',
   './js/data/constellations.js',
@@ -52,6 +53,10 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
+  // Let live third-party space feeds (NASA SDO, SOHO, EPIC, Mars, NOAA SWPC, CelesTrak) hit network directly
+  if (reqUrl.origin !== self.location.origin) return;
+
   event.respondWith(
     caches.match(event.request).then(cached => {
       const networkFetch = fetch(event.request)

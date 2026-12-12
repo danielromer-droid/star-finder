@@ -274,6 +274,7 @@
       </div>
       <div class="sd-body">
         <div id="sd-live-strip" class="sd-live-strip hidden"></div>
+        <div id="sd-live-photo" class="sd-live-photo hidden"></div>
         <p id="sd-desc" class="sd-desc"></p>
         <div id="sd-stats" class="sheet-stats"></div>
         <div class="sd-actions">
@@ -351,9 +352,10 @@
 
         <div class="intel-tabs" role="tablist" aria-label="Orbital Radar sections">
           <button class="intel-tab active" data-tab="passes" type="button" role="tab" aria-selected="true">Passes</button>
+          <button class="intel-tab" data-tab="photos" type="button" role="tab" aria-selected="false">Live Pics</button>
           <button class="intel-tab" data-tab="tonight" type="button" role="tab" aria-selected="false">Tonight</button>
           <button class="intel-tab" data-tab="weather" type="button" role="tab" aria-selected="false">Space Wx</button>
-          <button class="intel-tab" data-tab="layers" type="button" role="tab" aria-selected="false">3D Layers</button>
+          <button class="intel-tab" data-tab="layers" type="button" role="tab" aria-selected="false">Layers</button>
         </div>
 
         <div id="intel-body" class="intel-body"></div>
@@ -421,6 +423,19 @@
             </label>
           </div>
 
+          <div class="setting-group version-box">
+            <div class="setting-label-row">
+              <span class="setting-label">Mission Software</span>
+              <span id="app-version-badge" class="intel-pill is-live">v1.7</span>
+            </div>
+            <p id="app-build-detail" class="setting-hint">
+              STAR FINDER v1.7 · Live Space Imagery &amp; Orbital Radar
+            </p>
+            <button id="btn-check-update" class="btn-secondary btn-full" type="button">
+              Check &amp; Apply Latest Update
+            </button>
+          </div>
+
           <div class="setting-group ios-tip-box">
             <span class="setting-label">Install on iPhone Home Screen</span>
             <p class="setting-hint">
@@ -428,6 +443,26 @@
             </p>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Full-Screen Live Space Photo Lightbox -->
+    <section id="photo-lightbox" class="photo-lightbox hidden" aria-label="Full-size space photograph">
+      <div class="lightbox-card">
+        <div class="lightbox-head">
+          <div class="lightbox-title-wrap">
+            <span id="lb-badge" class="intel-pill is-live">LIVE · NASA SDO</span>
+            <h3 id="lb-title" class="lightbox-title">NASA SDO · AIA 171 Å</h3>
+            <p id="lb-credit" class="lightbox-credit">NASA SDO / AIA</p>
+          </div>
+          <button id="btn-close-lightbox" class="sheet-close-btn" type="button" aria-label="Close photo viewer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="lightbox-img-wrap">
+          <img id="lb-img" src="" alt="" decoding="sync">
+        </div>
+        <p id="lb-desc" class="lightbox-desc"></p>
       </div>
     </section>
   </main>
