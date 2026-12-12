@@ -23,6 +23,8 @@ import {
   COSMIC_TARGET_MAP
 } from './data/cosmos.js';
 import { PlanetWebGLRenderer, PLANET_VISUALS } from './planet-webgl.js';
+import { BODY_LANDMARKS, BODY_ORBITERS } from './data/landmarks.js';
+import { propagateSatellite, computeSatelliteOrbitTrack } from './orbital-intel.js';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -322,6 +324,15 @@ export class SpaceTravelEngine {
     this.earthRot = 1.02; // Initial longitude framing Americas daylight + Atlantic + Europe night lights
     this.userLocation = null; // { lat, lon, label, isGps }
     this.liveData = null;     // Real-time subsolar, lunar phase, heliocentric longitudes, and local sky visibility
+    this.orbitalIntel = null; // Wired OrbitalIntelligence propagator (ISS, Tiangong, Hubble, Starlink, GPS/Galileo)
+    this.layers = {
+      stations: true,
+      starlink: false,
+      nav: false,
+      landmarks: true
+    };
+    this.oledBlack = false;
+    this._orbitTrackCache = { ts: 0, tracks: new Map() };
     this.lastFrameMs = 0;
 
     // Hit-test cache updated each frame
@@ -613,6 +624,12 @@ export class SpaceTravelEngine {
   }
 
   selectTarget(targetId, flyOnClick = false) {
+    if (typeof targetId === 'string' && targetId.startsWith('sat:')) {
+      const satId = targetId.slice(4);
+      this.selectedId = targetId;
+      this.callbacks.onSelectSatellite?.(satId);
+      return;
+    }
     const target = COSMIC_TARGET_MAP[targetId];
     if (!target) return;
     this.selectedId = target.id;
@@ -637,6 +654,12 @@ export class SpaceTravelEngine {
     this.flyTo('earth', false);
     this.selectedId = null;
     this.callbacks.onSelect?.(null);
+  }
+
+  /** Attach OrbitalIntelligence propagator for live ISS/Tiangong/Hubble & Starlink/GPS/Galileo shells */
+  setOrbitalIntel(intel) {
+    this.orbitalIntel = intel;
+    this._orbitTrackCache.ts = 0;
   }
 
   /** Sync live observer GPS location, real-time subsolar terminator, Moon phase, and heliocentric planetary longitudes */
@@ -689,29 +712,31 @@ export class SpaceTravelEngine {
     this.timeRate = 1;
   }
 
-  /** Current WebGL spin angle for Earth (shared identically by WebGL sphere, live solar vector, and GPS beacon) */
-  _earthSpinAngle() {
-    const spinSpeed = PLANET_VISUALS.earth?.spinSpeed ?? 0.085;
-    return -0.35 + this.earthRot * (spinSpeed / 0.075);
+  /** Current WebGL spin angle for any Solar System body (shared identically by WebGL sphere, live solar vector, and surface markers) */
+  _bodySpinAngle(id) {
+    const cfg = PLANET_VISUALS[id];
+    const spinBase = id === 'earth' ? -0.35 : id === 'mars' ? 0.6 : id === 'jupiter' ? 1.85 : id === 'moon' ? 0.15 : 0.4;
+    const spinSpeed = cfg?.spinSpeed ?? 0.08;
+    return spinBase + this.earthRot * (spinSpeed / 0.075);
   }
 
-  /** Convert geographic (latDeg, lonDeg) on Earth into Earth's rotated/tilted world-space unit vector */
-  _latLonToEarthWorld(latDeg, lonDeg) {
+  /** Convert geographic/selenographic/areographic (latDeg, lonDeg) on any body into its rotated/tilted world-space vector */
+  _latLonToBodyWorld(bodyId, latDeg, lonDeg, radiusScale = 1.0) {
     const lat = latDeg * DEG;
     const lon = lonDeg * DEG;
-    const lx = Math.cos(lat) * Math.sin(lon);
-    const ly = Math.sin(lat);
-    const lz = Math.cos(lat) * Math.cos(lon);
+    const lx = Math.cos(lat) * Math.sin(lon) * radiusScale;
+    const ly = Math.sin(lat) * radiusScale;
+    const lz = Math.cos(lat) * Math.cos(lon) * radiusScale;
 
     // Match PlanetWebGLRenderer.renderBody identically: modelMat = RotZ(-tiltRad * 0.65) * RotY(spinAngle)
-    const spin = this._earthSpinAngle();
+    const spin = this._bodySpinAngle(bodyId);
     const cS = Math.cos(spin);
     const sS = Math.sin(spin);
     const sx = cS * lx + sS * lz;
     const sy = ly;
     const sz = -sS * lx + cS * lz;
 
-    const tilt = -(PLANET_VISUALS.earth.tiltDeg * DEG) * 0.65;
+    const tilt = -((PLANET_VISUALS[bodyId]?.tiltDeg ?? 0) * DEG) * 0.65;
     const cT = Math.cos(tilt);
     const sT = Math.sin(tilt);
     return [
@@ -721,25 +746,41 @@ export class SpaceTravelEngine {
     ];
   }
 
-  /** Sub-pixel perspective projection of a world unit vector onto the rendered 3D WebGL Earth sphere */
-  _projectOnEarthGlobe(wx, wy, wz, cx, cy, R, basis) {
-    const camDistGL = 6.15;
+  _latLonToEarthWorld(latDeg, lonDeg, radiusScale = 1.0) {
+    return this._latLonToBodyWorld('earth', latDeg, lonDeg, radiusScale);
+  }
+
+  /** Sub-pixel perspective projection of a world point onto any rendered 3D WebGL planetary sphere */
+  _projectOnBodyGlobe(bodyId, wx, wy, wz, cx, cy, R, basis, checkHorizon = true) {
+    const hasRings = Boolean(PLANET_VISUALS[bodyId]?.hasRings);
+    const camDistGL = hasRings ? 12.6 : 6.15;
     const halfTan = Math.tan(12 * DEG);
     const f = 1.0 / halfTan;
     const sphereFrac = 1.0 / (Math.sqrt(camDistGL * camDistGL - 1.0) * halfTan);
     const drawHalf = R / sphereFrac;
 
     const dotBack = wx * basis.back[0] + wy * basis.back[1] + wz * basis.back[2];
-    const horizonDot = 1.0 / camDistGL;
-    if (dotBack <= horizonDot + 0.015) {
-      return { visible: false, x: cx, y: cy, dotBack };
-    }
     const xc = wx * basis.right[0] + wy * basis.right[1] + wz * basis.right[2];
     const yc = wx * basis.up[0] + wy * basis.up[1] + wz * basis.up[2];
     const depth = camDistGL - dotBack;
+    if (depth <= 0.25) return { visible: false, x: cx, y: cy, dotBack, behindSphere: true };
+
     const x = cx + ((xc * f) / depth) * drawHalf;
     const y = cy - ((yc * f) / depth) * drawHalf;
-    return { visible: true, x, y, dotBack };
+    const screenDist = Math.hypot(x - cx, y - cy);
+    const behindSphere = dotBack < 0 && screenDist < R * 0.99;
+
+    if (checkHorizon) {
+      const horizonDot = 1.0 / camDistGL;
+      if (dotBack <= horizonDot + 0.025) {
+        return { visible: false, x, y, dotBack, behindSphere: true };
+      }
+    }
+    return { visible: !behindSphere, x, y, dotBack, behindSphere };
+  }
+
+  _projectOnEarthGlobe(wx, wy, wz, cx, cy, R, basis) {
+    return this._projectOnBodyGlobe('earth', wx, wy, wz, cx, cy, R, basis, true);
   }
 
   /** Smoothly rotate 3D Earth (and fly back to Earth if needed) so the observer's live GPS location faces dead-center */
@@ -780,6 +821,17 @@ export class SpaceTravelEngine {
         this.callbacks.onSelect?.(COSMIC_TARGET_MAP.earth);
       }
     }
+  }
+
+  /** Fly to 3D Earth and lock camera onto a live Earth-orbiting satellite (ISS, Tiangong, or Hubble) */
+  focusOnSatellite(satId) {
+    const sat = this.orbitalIntel?.getStation(satId);
+    if (!sat) return;
+    this.layers.stations = true;
+    const st = propagateSatellite(sat, new Date());
+    this.focusOnLocation(st.lat, st.lon, { flyIfAway: true, pauseOrbit: true, openEarthDossier: false });
+    this.selectedId = `sat:${satId}`;
+    this.callbacks.onSelectSatellite?.(satId);
   }
 
   _drawUserLocationBeacon(ctx, cx, cy, R, basis, sunWorld, weight, t) {
@@ -848,6 +900,248 @@ export class SpaceTravelEngine {
       ctx.fillText(tagText, bx + padX, pt.y + 0.5);
     }
 
+    ctx.restore();
+  }
+
+  /** Render live Earth-orbiting Space Stations (ISS, Tiangong, Hubble) + Starlink LEO + GPS/Galileo MEO */
+  _drawEarthSatellites(ctx, cx, cy, R, basis, weight, t, pass) {
+    if (!this.orbitalIntel || R < 28) return;
+    const now = new Date(Date.now() + (this.liveRealTime ? 0 : this.simDays * 86400000));
+    const isBack = pass === 'back';
+
+    ctx.save();
+    ctx.globalAlpha = weight;
+
+    // 1. Space Stations & Observatories (ISS, Tiangong, Hubble) with 3D inclined orbital tracks
+    if (this.layers.stations) {
+      // Refresh orbital track polyline cache every 12 seconds
+      if (Date.now() - this._orbitTrackCache.ts > 12000 || !this.liveRealTime) {
+        this._orbitTrackCache.tracks.clear();
+        for (const sat of this.orbitalIntel.stations) {
+          this._orbitTrackCache.tracks.set(sat.id, computeSatelliteOrbitTrack(sat, now, 128));
+        }
+        this._orbitTrackCache.ts = Date.now();
+      }
+
+      for (const sat of this.orbitalIntel.stations) {
+        const altScale = sat.id === 'hubble' ? 1.135 : sat.id === 'iss' ? 1.105 : 1.092;
+        const isSelected = this.selectedId === `sat:${sat.id}`;
+        const track = this._orbitTrackCache.tracks.get(sat.id) || [];
+
+        // Draw orbital path ring (split cleanly into back half behind Earth & front half in front)
+        ctx.strokeStyle = isSelected
+          ? (isBack ? 'rgba(252, 61, 33, 0.35)' : sat.color)
+          : sat.id === 'iss'
+            ? (isBack ? 'rgba(80, 174, 255, 0.34)' : 'rgba(80, 174, 255, 0.72)')
+            : sat.id === 'tiangong'
+              ? (isBack ? 'rgba(255, 173, 66, 0.24)' : 'rgba(255, 173, 66, 0.58)')
+              : (isBack ? 'rgba(120, 196, 255, 0.20)' : 'rgba(120, 196, 255, 0.48)');
+        ctx.lineWidth = isSelected ? 2.0 : sat.id === 'iss' ? 1.35 : 1.0;
+        ctx.beginPath();
+        let started = false;
+        let prevX = 0, prevY = 0;
+        for (let i = 0; i < track.length; i++) {
+          const tp = track[i];
+          const [wx, wy, wz] = this._latLonToEarthWorld(tp.lat, tp.lon, altScale);
+          const p = this._projectOnBodyGlobe('earth', wx, wy, wz, cx, cy, R, basis, false);
+          const ptIsBack = p.dotBack < 0;
+          if (ptIsBack === isBack && (!isBack || !p.behindSphere)) {
+            if (!started || Math.hypot(p.x - prevX, p.y - prevY) > R * 0.45) {
+              ctx.moveTo(p.x, p.y);
+              started = true;
+            } else {
+              ctx.lineTo(p.x, p.y);
+            }
+            prevX = p.x;
+            prevY = p.y;
+          } else {
+            started = false;
+          }
+        }
+        ctx.stroke();
+
+        // Draw live spacecraft marker & clickable target
+        const st = propagateSatellite(sat, now);
+        const [wx, wy, wz] = this._latLonToEarthWorld(st.lat, st.lon, altScale);
+        const p = this._projectOnBodyGlobe('earth', wx, wy, wz, cx, cy, R, basis, false);
+        const satIsBack = p.dotBack < 0;
+        if (satIsBack === isBack && !p.behindSphere) {
+          ctx.fillStyle = sat.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, isSelected ? 4.4 : 3.4, 0, TAU);
+          ctx.fill();
+
+          ctx.strokeStyle = sat.color;
+          ctx.globalAlpha = weight * (isSelected ? 0.85 : 0.55);
+          ctx.lineWidth = isSelected ? 1.6 : 1.2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, (isSelected ? 9.5 : 7) + Math.sin(t * 4.2 + sat.norad) * 1.5, 0, TAU);
+          ctx.stroke();
+          ctx.globalAlpha = weight;
+
+          if (this.showLabels && R > 52) {
+            ctx.font = '600 9.5px "IBM Plex Mono", ui-monospace, monospace';
+            ctx.fillStyle = isSelected ? '#ffffff' : 'rgba(244, 247, 252, 0.92)';
+            const placeLeft = p.x > cx + R * 0.65;
+            ctx.textAlign = placeLeft ? 'right' : 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`${sat.shortName.toUpperCase()} · ${Math.round(st.altKm)} KM`, placeLeft ? p.x - 11 : p.x + 11, p.y);
+          }
+
+          this.hitTargets.push({
+            id: `sat:${sat.id}`,
+            x: p.x,
+            y: p.y,
+            radius: 22,
+            priority: 8
+          });
+        }
+      }
+    }
+
+    // 2. Starlink Multi-Plane LEO Constellation Shell
+    if (this.layers.starlink && this.orbitalIntel.shells?.starlink) {
+      for (const sat of this.orbitalIntel.shells.starlink) {
+        const st = propagateSatellite(sat, now);
+        const [wx, wy, wz] = this._latLonToEarthWorld(st.lat, st.lon, 1.145);
+        const p = this._projectOnBodyGlobe('earth', wx, wy, wz, cx, cy, R, basis, false);
+        const ptIsBack = p.dotBack < 0;
+        if (ptIsBack !== isBack || p.behindSphere) continue;
+        ctx.fillStyle = isBack ? 'rgba(136, 212, 255, 0.5)' : 'rgba(170, 232, 255, 0.92)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, isBack ? 1.5 : 2.1, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // 3. GPS (Gold) & Galileo (Azure) MEO Navigation Constellations
+    if (this.layers.nav && this.orbitalIntel.shells?.nav) {
+      for (const sat of this.orbitalIntel.shells.nav) {
+        const st = propagateSatellite(sat, now);
+        const rScale = sat.constellation === 'Galileo' ? 1.62 : 1.52;
+        const [wx, wy, wz] = this._latLonToEarthWorld(st.lat, st.lon, rScale);
+        const p = this._projectOnBodyGlobe('earth', wx, wy, wz, cx, cy, R, basis, false);
+        const ptIsBack = p.dotBack < 0;
+        if (ptIsBack !== isBack || p.behindSphere) continue;
+        ctx.fillStyle = sat.color;
+        ctx.globalAlpha = weight * (isBack ? 0.52 : 0.92);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, isBack ? 1.9 : 2.6, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /** Render 3D planetary surface landmarks (Apollo/Artemis/Craters on Moon, Rovers/Olympus Mons on Mars) */
+  _drawBodyLandmarks(ctx, bodyId, cx, cy, R, basis, weight, t) {
+    if (!this.layers.landmarks || R < 55) return;
+    const list = BODY_LANDMARKS[bodyId];
+    if (!list || list.length === 0) return;
+
+    ctx.save();
+    for (const lm of list) {
+      const [wx, wy, wz] = this._latLonToBodyWorld(bodyId, lm.lat, lm.lon, 1.0);
+      const pt = this._projectOnBodyGlobe(bodyId, wx, wy, wz, cx, cy, R, basis, true);
+      if (!pt.visible) continue;
+
+      const edgeAlpha = Math.max(0, Math.min(1, (pt.dotBack - 0.19) * 4.2));
+      if (edgeAlpha < 0.08) continue;
+
+      ctx.globalAlpha = weight * edgeAlpha;
+
+      // Active rovers & Artemis site get a live subtle radar pulse
+      if (lm.kind === 'active') {
+        const pulse = (t * 0.75 + lm.lat) % 1;
+        ctx.strokeStyle = lm.color;
+        ctx.globalAlpha = weight * edgeAlpha * (1 - pulse) * 0.8;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 4 + pulse * 12, 0, TAU);
+        ctx.stroke();
+        ctx.globalAlpha = weight * edgeAlpha;
+      }
+
+      // Pin ring + core
+      ctx.strokeStyle = lm.color;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, lm.kind === 'feature' ? 3.8 : 4.8, 0, TAU);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 1.9, 0, TAU);
+      ctx.fill();
+
+      if (this.showLabels) {
+        ctx.font = '600 9px "IBM Plex Mono", ui-monospace, monospace';
+        const tw = ctx.measureText(lm.name).width;
+        const bx = pt.x + 9;
+        const by = pt.y - 8;
+        ctx.fillStyle = 'rgba(5, 11, 24, 0.76)';
+        ctx.strokeStyle = lm.color;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw + 10, 16, 999);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f2f6ff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lm.name, bx + 5, pt.y);
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Render live deep-space orbiters around Moon (LRO/CAPSTONE), Mars (MRO/MAVEN), and Sun (Parker/Solar Orbiter) */
+  _drawBodyOrbiters(ctx, bodyId, cx, cy, R, camDist, focal, basis, weight, t, pass) {
+    if (!this.layers.landmarks || R < 38) return;
+    const list = BODY_ORBITERS[bodyId];
+    if (!list || list.length === 0) return;
+
+    const isBack = pass === 'back';
+    ctx.save();
+    ctx.globalAlpha = weight;
+
+    for (const orb of list) {
+      const inc = orb.incDeg * DEG;
+      const a = orb.phase + t * orb.speed * (this.timeRate === 0 ? 0 : 1);
+      const ox = Math.cos(a) * orb.r;
+      const oy = Math.sin(a) * orb.r * Math.sin(inc);
+      const oz = Math.sin(a) * orb.r * Math.cos(inc);
+      const pt = this._projectPoint(ox, oy, oz, camDist, focal, basis);
+      if (!pt.visible) continue;
+
+      const orbIsBack = pt.z > camDist;
+      if (orbIsBack !== isBack) continue;
+      if (orbIsBack && Math.hypot(pt.x - cx, pt.y - cy) < R * 0.98) continue;
+
+      ctx.fillStyle = orb.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 2.8, 0, TAU);
+      ctx.fill();
+
+      ctx.strokeStyle = orb.color;
+      ctx.globalAlpha = weight * 0.45;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 6.2, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = weight;
+
+      if (this.showLabels && R > 52) {
+        ctx.font = '600 9px "IBM Plex Mono", ui-monospace, monospace';
+        ctx.fillStyle = 'rgba(232, 242, 255, 0.92)';
+        const placeLeft = pt.x > cx + R * 0.55;
+        ctx.textAlign = placeLeft ? 'right' : 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(orb.name, placeLeft ? pt.x - 9 : pt.x + 9, pt.y);
+      }
+    }
     ctx.restore();
   }
 
@@ -1047,13 +1341,18 @@ export class SpaceTravelEngine {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // Deep cosmos backdrop
-    const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
-    bgGrad.addColorStop(0, '#071124');
-    bgGrad.addColorStop(0.55, '#040813');
-    bgGrad.addColorStop(1, '#02040a');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, w, h);
+    // Deep cosmos backdrop (pure #000000 in OLED dark-sky mode)
+    if (this.oledBlack) {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
+      bgGrad.addColorStop(0, '#071124');
+      bgGrad.addColorStop(0.55, '#040813');
+      bgGrad.addColorStop(1, '#02040a');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     // Layer 0: Infinite deep-space starfield
     this._drawDeepStarfield(ctx, w, h, basis, t);
@@ -1225,8 +1524,7 @@ export class SpaceTravelEngine {
     ctx.globalAlpha = weight;
 
     // --- Body-specific background companions (behind central world) ---
-    let moonP = null, issP = null, earthriseP = null;
-    const issR = 1.19, issInc = 51.6 * DEG;
+    let moonP = null, earthriseP = null;
     const moonDist = 3.25;
 
     if (bodyId === 'earth') {
@@ -1239,27 +1537,21 @@ export class SpaceTravelEngine {
         focal,
         basis
       );
-      const issAngle = t * 0.34;
-      issP = this._projectPoint(
-        Math.cos(issAngle) * issR,
-        Math.sin(issAngle) * issR * Math.sin(issInc),
-        Math.sin(issAngle) * issR * Math.cos(issInc),
-        camDist,
-        focal,
-        basis
-      );
-      this._drawEarthOrbitRing(ctx, issR, issInc, camDist, focal, basis, 'rgba(56, 152, 255, 0.42)', 1.25, true);
       this._drawEarthOrbitRing(ctx, moonDist, 9 * DEG, camDist, focal, basis, 'rgba(180, 206, 240, 0.18)', 1.0, true);
+      this._drawEarthSatellites(ctx, cx, cy, R, basis, weight, t, 'back');
       if (moonP.visible && moonP.z > camDist) {
         this._drawCompanionWorld(ctx, 'moon', 'MOON', moonP, Math.max(6, Math.min(34, R * 0.25)), basis, sunWorld, weight, t);
       }
     } else if (bodyId === 'moon') {
-      // Dramatic Earthrise hanging in the lunar sky!
+      // Dramatic Earthrise hanging in the lunar sky + back-side lunar orbiters!
       const ea = 2.55 + this.simDays * 0.015;
       earthriseP = this._projectPoint(Math.cos(ea) * 3.6, 0.72, Math.sin(ea) * 3.6, camDist, focal, basis);
       if (earthriseP.visible && earthriseP.z > camDist) {
         this._drawCompanionWorld(ctx, 'earth', 'EARTH · 384k KM', earthriseP, Math.max(12, Math.min(48, R * 0.34)), basis, sunWorld, weight, t);
       }
+      this._drawBodyOrbiters(ctx, 'moon', cx, cy, R, camDist, focal, basis, weight, t, 'back');
+    } else if (bodyId === 'mars' || bodyId === 'sun') {
+      this._drawBodyOrbiters(ctx, bodyId, cx, cy, R, camDist, focal, basis, weight, t, 'back');
     }
 
     // Subtle outer atmospheric or solar corona glow behind the 3D WebGL sphere
@@ -1304,37 +1596,23 @@ export class SpaceTravelEngine {
       this._drawFallbackPlanetSphere(ctx, body, cx, cy, R, sunCamX, sunCamY);
     }
 
-    // --- Body-specific foreground orbital companions (in front of central world) ---
+    // --- Body-specific surface landmarks & foreground orbital companions (in front of central world) ---
     if (bodyId === 'earth') {
       // Pin the user's live GPS / observer location directly onto the 3D Earth surface!
       this._drawUserLocationBeacon(ctx, cx, cy, R, basis, sunWorld, weight, t);
-
-      this._drawEarthOrbitRing(ctx, issR, issInc, camDist, focal, basis, 'rgba(80, 174, 255, 0.72)', 1.4, false);
       this._drawEarthOrbitRing(ctx, moonDist, 9 * DEG, camDist, focal, basis, 'rgba(196, 220, 248, 0.28)', 1.0, false);
-
-      if (issP && issP.visible && (issP.z < camDist || Math.hypot(issP.x - cx, issP.y - cy) > R * 0.96)) {
-        ctx.fillStyle = '#fc3d21';
-        ctx.beginPath();
-        ctx.arc(issP.x, issP.y, 3.4, 0, TAU);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(252, 61, 33, 0.55)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(issP.x, issP.y, 7 + Math.sin(t * 4) * 1.5, 0, TAU);
-        ctx.stroke();
-        if (this.showLabels && R > 55) {
-          ctx.font = '600 10px "IBM Plex Mono", ui-monospace, monospace';
-          ctx.fillStyle = 'rgba(244, 247, 252, 0.94)';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('ISS · 408 KM', issP.x + 11, issP.y);
-        }
-      }
+      this._drawEarthSatellites(ctx, cx, cy, R, basis, weight, t, 'front');
       if (moonP && moonP.visible && moonP.z <= camDist) {
         this._drawCompanionWorld(ctx, 'moon', 'MOON', moonP, Math.max(6, Math.min(34, R * 0.25)), basis, sunWorld, weight, t);
       }
-    } else if (bodyId === 'moon' && earthriseP && earthriseP.visible && earthriseP.z <= camDist) {
-      this._drawCompanionWorld(ctx, 'earth', 'EARTH · 384k KM', earthriseP, Math.max(12, Math.min(48, R * 0.34)), basis, sunWorld, weight, t);
+    } else if (bodyId === 'moon') {
+      this._drawBodyLandmarks(ctx, 'moon', cx, cy, R, basis, weight, t);
+      this._drawBodyOrbiters(ctx, 'moon', cx, cy, R, camDist, focal, basis, weight, t, 'front');
+      if (earthriseP && earthriseP.visible && earthriseP.z <= camDist) {
+        this._drawCompanionWorld(ctx, 'earth', 'EARTH · 384k KM', earthriseP, Math.max(12, Math.min(48, R * 0.34)), basis, sunWorld, weight, t);
+      }
+    } else if (bodyId === 'sun') {
+      this._drawBodyOrbiters(ctx, 'sun', cx, cy, R, camDist, focal, basis, weight, t, 'front');
     } else if (bodyId === 'jupiter') {
       // Orbiting Galilean moons (Io, Europa, Ganymede, Callisto)
       const moons = [
@@ -1378,6 +1656,8 @@ export class SpaceTravelEngine {
         }
       }
     } else if (bodyId === 'mars') {
+      this._drawBodyLandmarks(ctx, 'mars', cx, cy, R, basis, weight, t);
+      this._drawBodyOrbiters(ctx, 'mars', cx, cy, R, camDist, focal, basis, weight, t, 'front');
       const pa = 1.2 + t * 0.42 * (this.timeRate === 0 ? 0 : 1);
       const pp = this._projectPoint(Math.cos(pa) * 1.48, Math.sin(pa) * 0.12, Math.sin(pa) * 1.48, camDist, focal, basis);
       if (pp.visible && (pp.z < camDist || Math.hypot(pp.x - cx, pp.y - cy) > R * 0.98)) {

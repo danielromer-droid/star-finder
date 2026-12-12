@@ -5,6 +5,7 @@
 import {
   getLocalSiderealTime,
   computeSolarSystem,
+  raDecToAltAz,
   azToCompass,
   bvToColor,
   formatRA,
@@ -20,6 +21,14 @@ import {
   GALAXIES,
   COSMIC_TARGET_MAP
 } from './data/cosmos.js';
+import {
+  OrbitalIntelligence,
+  DEEP_SPACE_TRACKERS,
+  getMeteorShowersStatus,
+  computeRiseSetTimes,
+  getUpcomingEclipses,
+  formatLightTime
+} from './orbital-intel.js';
 import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
@@ -36,10 +45,20 @@ const state = {
   showLines: true,
   showLabels: true,
   showGrid: false,
+  oledBlack: false,
+  layers: {
+    stations: true,
+    starlink: false,
+    nav: false,
+    landmarks: true
+  },
+  liveSatellites: [],
   arMode: false,
   selected: null,    // Live Sky selection: { kind: 'star' | 'body' | 'constellation', data }
-  guideTarget: null, // Live Sky guide target
+  guideTarget: null, // Live Sky guide target (star, body, constellation, satellite, radiant)
   spaceSelected: null,
+  spaceSelectedSatId: null,
+  intelTab: 'passes',
   searchFilter: 'visible',
   compassOffsetDeg: 0,
   cinemaMode: false
@@ -48,6 +67,7 @@ const state = {
 let solarSystem = [];
 let arStream = null;
 let toastTimer = null;
+let intelTickTimer = null;
 
 // DOM references — Shared & Live Sky
 const canvas = document.getElementById('sky-canvas');
@@ -85,11 +105,18 @@ const searchModal = document.getElementById('search-modal');
 const searchInput = document.getElementById('search-input');
 const searchResults = document.getElementById('search-results');
 
+const intelModal = document.getElementById('intel-modal');
+const intelBody = document.getElementById('intel-body');
+const intelLocationSub = document.getElementById('intel-location-sub');
+const btnSpaceRadar = document.getElementById('btn-space-radar');
+const btnSkyRadar = document.getElementById('btn-sky-radar');
+
 const settingsModal = document.getElementById('settings-modal');
 const settingsCoords = document.getElementById('settings-coords');
 const compassOffsetSlider = document.getElementById('compass-offset-slider');
 const compassOffsetValue = document.getElementById('compass-offset-value');
 const toggleGridInput = document.getElementById('toggle-grid');
+const toggleOledInput = document.getElementById('toggle-oled');
 
 const btnToggleCompass = document.getElementById('toggle-compass');
 const btnToggleAR = document.getElementById('toggle-ar');
@@ -132,6 +159,10 @@ function loadPrefs() {
     if (typeof saved.showLines === 'boolean') state.showLines = saved.showLines;
     if (typeof saved.showLabels === 'boolean') state.showLabels = saved.showLabels;
     if (typeof saved.showGrid === 'boolean') state.showGrid = saved.showGrid;
+    if (typeof saved.oledBlack === 'boolean') state.oledBlack = saved.oledBlack;
+    if (saved.layers && typeof saved.layers === 'object') {
+      state.layers = { ...state.layers, ...saved.layers };
+    }
     if (typeof saved.compassOffsetDeg === 'number') state.compassOffsetDeg = saved.compassOffsetDeg;
   } catch {
     // Ignore storage errors in private browsing
@@ -146,6 +177,8 @@ function savePrefs() {
       showLines: state.showLines,
       showLabels: state.showLabels,
       showGrid: state.showGrid,
+      oledBlack: state.oledBlack,
+      layers: state.layers,
       compassOffsetDeg: state.compassOffsetDeg
     }));
   } catch {
@@ -162,8 +195,10 @@ function showToast(message, durationMs = 3400) {
   }, durationMs);
 }
 
-// Initialize Live Sky Camera, Live Sky Renderer, and 3D Space Travel Engine
+// Initialize Live Sky Camera, Live Sky Renderer, Orbital Intelligence, and 3D Space Travel Engine
 loadPrefs();
+
+const orbitalIntel = new OrbitalIntelligence();
 
 const camera = new SkyCamera(
   canvas,
@@ -178,7 +213,11 @@ camera.compassOffsetDeg = state.compassOffsetDeg;
 const renderer = new SkyRenderer(canvas, camera);
 
 const spaceEngine = new SpaceTravelEngine(spaceCanvas, {
-  onSelect: target => renderSpaceDossier(target),
+  onSelect: target => {
+    state.spaceSelectedSatId = null;
+    renderSpaceDossier(target);
+  },
+  onSelectSatellite: satId => renderSatelliteDossier(satId),
   onAutoOrbitChange: on => {
     btnSpOrbit?.setAttribute('aria-pressed', String(on));
   },
@@ -193,6 +232,22 @@ const spaceEngine = new SpaceTravelEngine(spaceCanvas, {
     if (target) syncDestStripActive(target.id);
   }
 });
+spaceEngine.setOrbitalIntel(orbitalIntel);
+
+function applyOledMode(on) {
+  state.oledBlack = Boolean(on);
+  document.body.classList.toggle('oled-black', state.oledBlack);
+  spaceEngine.oledBlack = state.oledBlack;
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) themeMeta.setAttribute('content', state.oledBlack ? '#000000' : '#040812');
+}
+
+function syncSpaceLayers() {
+  spaceEngine.layers = { ...state.layers };
+}
+
+applyOledMode(state.oledBlack);
+syncSpaceLayers();
 
 // ============================================================================
 // Mode Switching: Live Sky <-> 3D Space Travel
@@ -215,10 +270,11 @@ function setMode(nextMode) {
   spaceCanvas.classList.toggle('hidden', !isSpace);
   spaceEngine.active = isSpace;
 
+  const hasDossier = Boolean(state.spaceSelected || state.spaceSelectedSatId);
   document.querySelectorAll('.sky-only').forEach(el => el.classList.toggle('hidden', isSpace));
   document.querySelectorAll('.space-only').forEach(el => {
     if (el.id === 'space-dossier') {
-      el.classList.toggle('hidden', !isSpace || !state.spaceSelected);
+      el.classList.toggle('hidden', !isSpace || !hasDossier);
     } else {
       el.classList.toggle('hidden', !isSpace);
     }
@@ -230,7 +286,7 @@ function setMode(nextMode) {
     centerCrosshair.classList.add('hidden');
     if (state.arMode) disableARCamera();
     spaceEngine.resize();
-    document.body.classList.toggle('dossier-open', Boolean(state.spaceSelected));
+    document.body.classList.toggle('dossier-open', hasDossier);
   } else {
     closeDestinationsSheet();
     warpBanner.classList.add('hidden');
@@ -397,15 +453,19 @@ let latestBodySky = {};
 function renderSpaceDossier(target) {
   state.spaceSelected = target;
   if (!target || state.mode !== 'space') {
-    spaceDossier.classList.add('hidden');
-    document.body.classList.remove('dossier-open');
+    if (!state.spaceSelectedSatId) {
+      spaceDossier.classList.add('hidden');
+      document.body.classList.remove('dossier-open');
+    }
     return;
   }
+  state.spaceSelectedSatId = null;
 
   sdCatalog.textContent = target.catalog;
   sdName.textContent = target.name;
   sdSubtitle.textContent = target.subtitle;
   sdDesc.textContent = target.desc;
+  btnSdNext.textContent = 'Next Galaxy →';
 
   const sky = latestBodySky[target.id];
   const isSolar = target.kind === 'earth' || target.kind === 'moon' || target.kind === 'planet';
@@ -450,8 +510,8 @@ function renderSpaceDossier(target) {
 
     sdStats.innerHTML = `
       <div class="stat-cell"><span class="stat-label">Live Distance</span><span class="stat-val">${sky.dist}</span></div>
+      <div class="stat-cell"><span class="stat-label">Light-Time</span><span class="stat-val">${sky.lightTime || '—'}</span></div>
       <div class="stat-cell"><span class="stat-label">Sky Position</span><span class="stat-val">${altStr}</span></div>
-      <div class="stat-cell"><span class="stat-label">Your Horizon</span><span class="stat-val">${sky.visible ? 'Visible Now' : 'Below Horizon'}</span></div>
       <div class="stat-cell"><span class="stat-label">Diameter</span><span class="stat-val">${target.diameter}</span></div>
       <div class="stat-cell"><span class="stat-label">Age / Orbit</span><span class="stat-val">${target.periodOrAge}</span></div>
       <div class="stat-cell"><span class="stat-label">${target.id === 'moon' ? 'Live Phase' : 'Telemetry'}</span><span class="stat-val">${target.id === 'moon' && sky.phaseName ? `${sky.illumination}% ${sky.phaseName}` : target.tempOrRedshift}</span></div>
@@ -491,21 +551,84 @@ function renderSpaceDossier(target) {
   document.body.classList.add('dossier-open');
 }
 
+function renderSatelliteDossier(satId) {
+  const sat = orbitalIntel.getStation(satId);
+  if (!sat || state.mode !== 'space') return;
+
+  state.spaceSelected = null;
+  state.spaceSelectedSatId = satId;
+
+  const now = new Date();
+  const live = state.liveSatellites.find(s => s.sat.id === satId)
+    || orbitalIntel.getLiveStationStates(state.location.lat, state.location.lon, now, solarSystem[0]).find(s => s.sat.id === satId);
+  if (!live) return;
+
+  const passes = orbitalIntel.getUpcomingPasses(state.location.lat, state.location.lon, now);
+  const nextPass = passes.find(p => p.satId === satId && p.endMs > now.getTime());
+  const nextPassStr = nextPass
+    ? `${new Date(nextPass.startMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${nextPass.maxAlt}°`
+    : '24h+ away';
+
+  const altStr = `${live.alt >= 0 ? '+' : ''}${live.alt.toFixed(1)}° ${live.compass}`;
+  const isUp = live.alt >= 0;
+
+  sdCatalog.textContent = `NORAD #${sat.norad} · ${sat.category.toUpperCase()}`;
+  sdName.textContent = sat.name;
+  sdSubtitle.textContent = sat.agency;
+  sdDesc.textContent = sat.desc;
+
+  sdLiveStrip.className = `sd-live-strip ${isUp ? 'is-visible' : ''}`;
+  sdLiveStrip.innerHTML = isUp
+    ? `<span class="sd-live-dot"></span><span>OVERHEAD IN YOUR SKY · ${altStr} · ${Math.round(live.rangeKm).toLocaleString()} KM</span>`
+    : `<span class="sd-live-dot"></span><span>NOW OVER ${live.region.toUpperCase()} · ${Math.round(live.altKm)} KM ALT · ${live.isSunlit ? 'SUNLIT' : 'ECLIPSED'}</span>`;
+  sdLiveStrip.classList.remove('hidden');
+
+  sdStats.innerHTML = `
+    <div class="stat-cell"><span class="stat-label">Altitude</span><span class="stat-val">${Math.round(live.altKm)} km</span></div>
+    <div class="stat-cell"><span class="stat-label">Velocity</span><span class="stat-val">${Math.round(live.speedKmS * 3600).toLocaleString()} km/h</span></div>
+    <div class="stat-cell"><span class="stat-label">Now Over</span><span class="stat-val">${live.region}</span></div>
+    <div class="stat-cell"><span class="stat-label">Sky Position</span><span class="stat-val">${altStr}</span></div>
+    <div class="stat-cell"><span class="stat-label">Orbit</span><span class="stat-val">${sat.inclinationDeg.toFixed(1)}° · ${Math.round(live.periodMin)}m</span></div>
+    <div class="stat-cell"><span class="stat-label">Next Pass</span><span class="stat-val">${nextPassStr}</span></div>
+  `;
+
+  btnSdWarp.textContent = 'Center Orbit';
+  btnSdNext.textContent = 'All Passes →';
+  btnSdSky.textContent = 'Point at Sky';
+  btnSdSky.classList.remove('hidden');
+  btnSdSky.onclick = () => guideToSatelliteInSky(satId);
+  btnSdEarth.classList.remove('hidden');
+  btnSdEarth.classList.remove('btn-full');
+
+  spaceDossier.classList.remove('hidden');
+  document.body.classList.add('dossier-open');
+}
+
 document.getElementById('btn-close-dossier').addEventListener('click', () => {
   spaceEngine.selectedId = null;
+  state.spaceSelectedSatId = null;
   renderSpaceDossier(null);
 });
 
 btnSdWarp.addEventListener('click', () => {
-  if (state.spaceSelected) spaceEngine.flyTo(state.spaceSelected.id, true);
+  if (state.spaceSelectedSatId) {
+    spaceEngine.focusOnSatellite(state.spaceSelectedSatId);
+  } else if (state.spaceSelected) {
+    spaceEngine.flyTo(state.spaceSelected.id, true);
+  }
 });
 
 btnSdNext.addEventListener('click', () => {
+  if (state.spaceSelectedSatId) {
+    openIntelModal('passes');
+    return;
+  }
   const next = spaceEngine.flyToNextGalaxy();
   showToast(`Warping to ${next.name} (${next.distanceLabel})`, 2600);
 });
 
 btnSdEarth.addEventListener('click', () => {
+  state.spaceSelectedSatId = null;
   spaceEngine.returnToEarth();
   syncDestStripActive('earth');
   showToast('Returning to Earth Orbit.');
@@ -521,6 +644,7 @@ document.getElementById('sp-zoom-out').addEventListener('click', () => {
   spaceEngine.zoomBy(step);
 });
 document.getElementById('sp-home').addEventListener('click', () => {
+  state.spaceSelectedSatId = null;
   spaceEngine.returnToEarth();
   syncDestStripActive('earth');
 });
@@ -545,6 +669,7 @@ document.querySelectorAll('.scale-step').forEach(btn => {
   btn.addEventListener('click', () => {
     const realm = COSMIC_REALMS.find(r => r.id === btn.dataset.realm);
     if (!realm) return;
+    state.spaceSelectedSatId = null;
     if (realm.id === 'solar') {
       spaceEngine.flyTo('sun', false, 3.15);
       renderSpaceDossier(null);
@@ -586,7 +711,7 @@ document.querySelectorAll('.tw-btn').forEach(btn => {
 });
 
 // ============================================================================
-// Astronomical Update Loop (Live Sky + Live 3D Ephemeris Sync)
+// Astronomical Update Loop (Live Sky + Live 3D Ephemeris + Live Satellites)
 // ============================================================================
 
 function refreshSkyData() {
@@ -595,7 +720,7 @@ function refreshSkyData() {
   solarSystem = computeSolarSystem(now);
   renderer.updateSkyPositions(state.location.lat, lst, solarSystem);
 
-  // Build observer-relative live sky lookup for every Solar System body
+  // Build observer-relative live sky lookup for every Solar System body (with real-time light travel time)
   const bodySky = {};
   for (const b of solarSystem) {
     const hz = renderer.bodyCoords.get(b.id);
@@ -606,12 +731,34 @@ function refreshSkyData() {
       compass: azToCompass(hz.az),
       visible: hz.alt >= 0,
       dist: b.dist,
+      lightTime: formatLightTime({ geoDistAU: b.geoDistAU, distKm: b.distKm }),
       phaseName: b.phaseName,
       illumination: b.illumination,
       rawBody: b
     };
   }
   latestBodySky = bodySky;
+
+  // Propagate live space stations (ISS, Tiangong, Hubble) relative to observer GPS
+  state.liveSatellites = orbitalIntel.getLiveStationStates(
+    state.location.lat,
+    state.location.lon,
+    now,
+    solarSystem[0]
+  );
+
+  // Keep active Live Sky satellite or meteor radiant guide coordinates fresh
+  if (state.guideTarget?.kind === 'satellite') {
+    const live = state.liveSatellites.find(s => s.sat.id === state.guideTarget.data.id);
+    if (live) {
+      state.guideTarget.data.alt = live.alt;
+      state.guideTarget.data.az = live.az;
+    }
+  } else if (state.guideTarget?.kind === 'radiant') {
+    const hz = raDecToAltAz(state.guideTarget.data.ra, state.guideTarget.data.dec, state.location.lat, lst);
+    state.guideTarget.data.alt = hz.alt;
+    state.guideTarget.data.az = hz.az;
+  }
 
   spaceEngine.setLiveEphemeris({
     location: state.location,
@@ -624,8 +771,12 @@ function refreshSkyData() {
   if (state.selected) {
     renderInfoSheet(state.selected);
   }
-  if (state.mode === 'space' && state.spaceSelected) {
-    renderSpaceDossier(state.spaceSelected);
+  if (state.mode === 'space') {
+    if (state.spaceSelectedSatId) {
+      renderSatelliteDossier(state.spaceSelectedSatId);
+    } else if (state.spaceSelected) {
+      renderSpaceDossier(state.spaceSelected);
+    }
   }
 }
 
@@ -765,6 +916,11 @@ function getHorizontalForTarget(target) {
   if (target.kind === 'star') return renderer.starCoords.get(target.data.id);
   if (target.kind === 'body') return renderer.bodyCoords.get(target.data.id);
   if (target.kind === 'constellation') return renderer.conCoords.get(target.data.id);
+  if (target.kind === 'satellite' || target.kind === 'radiant') {
+    if (typeof target.data.alt === 'number' && typeof target.data.az === 'number') {
+      return { alt: target.data.alt, az: target.data.az };
+    }
+  }
   return null;
 }
 
@@ -809,6 +965,7 @@ function renderInfoSheet(target) {
   } else if (target.kind === 'body') {
     const b = target.data;
     const cosmicBody = COSMIC_TARGET_MAP[b.id];
+    const lightTime = formatLightTime({ geoDistAU: b.geoDistAU, distKm: b.distKm });
     sheetSwatch.style.background = b.color;
     sheetSwatch.style.color = b.color;
     if (cosmicBody?.tex) {
@@ -822,9 +979,9 @@ function renderInfoSheet(target) {
     sheetStats.innerHTML = `
       <div class="stat-cell"><span class="stat-label">Magnitude</span><span class="stat-val">${b.mag.toFixed(1)}</span></div>
       <div class="stat-cell"><span class="stat-label">Distance</span><span class="stat-val">${b.dist}</span></div>
+      <div class="stat-cell"><span class="stat-label">Light-Time</span><span class="stat-val">${lightTime}</span></div>
       <div class="stat-cell"><span class="stat-label">Altitude</span><span class="stat-val">${altStr}</span></div>
       <div class="stat-cell"><span class="stat-label">Direction</span><span class="stat-val">${azStr}</span></div>
-      <div class="stat-cell"><span class="stat-label">Declination</span><span class="stat-val">${formatDec(b.dec)}</span></div>
       <div class="stat-cell"><span class="stat-label">Status</span><span class="stat-val">${visStr}</span></div>
     `;
 
@@ -900,11 +1057,27 @@ function setGuideTarget(target) {
 }
 
 // ============================================================================
-// Unified Search Modal (Live Sky + 3D Galaxies)
+// Unified Search Modal (Live Sky + 3D Galaxies + Live Space Stations)
 // ============================================================================
 
 function getAllSearchEntries() {
   const entries = [];
+
+  for (const live of state.liveSatellites) {
+    const sat = live.sat;
+    entries.push({
+      kind: 'satellite',
+      data: sat,
+      name: sat.name,
+      sub: `NORAD #${sat.norad} · ${Math.round(live.altKm)} km · Over ${live.region}`,
+      color: sat.color,
+      alt: live.alt,
+      az: live.az,
+      distBadge: `${Math.round(live.altKm)} km LEO`,
+      priority: 0,
+      searchText: `${sat.name} ${sat.shortName} ${sat.norad} ${sat.agency} satellite station orbit`.toLowerCase()
+    });
+  }
 
   for (const g of GALAXIES) {
     entries.push({
@@ -1014,7 +1187,7 @@ function renderSearchResults() {
   searchResults.innerHTML = '';
 
   if (sliced.length === 0) {
-    searchResults.innerHTML = `<li class="search-empty">No celestial targets matched "${query}". Try Andromeda, Whirlpool, Orion, Sirius, or Saturn.</li>`;
+    searchResults.innerHTML = `<li class="search-empty">No celestial targets matched "${query}". Try ISS, Hubble, Andromeda, Orion, Sirius, or Saturn.</li>`;
     return;
   }
 
@@ -1025,15 +1198,18 @@ function renderSearchResults() {
     btn.className = 'search-item';
 
     const isGalaxy = item.kind === 'galaxy';
+    const isSatellite = item.kind === 'satellite';
     const cosmicBody = item.kind === 'body' ? COSMIC_TARGET_MAP[item.data.id] : null;
     const above = item.alt >= 0;
     const altText = isGalaxy
       ? `3D · ${item.distBadge}`
-      : state.mode === 'space' && cosmicBody
-        ? `3D · ${cosmicBody.distanceLabel}`
-        : above
-          ? `+${Math.round(item.alt)}° ${azToCompass(item.az)}`
-          : 'Below horizon';
+      : isSatellite
+        ? `LIVE · ${item.distBadge}`
+        : state.mode === 'space' && cosmicBody
+          ? `3D · ${cosmicBody.distanceLabel}`
+          : above
+            ? `+${Math.round(item.alt)}° ${azToCompass(item.az)}`
+            : 'Below horizon';
 
     const dotHtml = cosmicBody?.tex
       ? `<span class="search-dot orb-tex" style="background-color:${item.color};background-image:url('${cosmicBody.tex}')"></span>`
@@ -1047,12 +1223,14 @@ function renderSearchResults() {
           <span class="search-item-sub">${item.sub}</span>
         </span>
       </span>
-      <span class="search-item-alt ${isGalaxy || (state.mode === 'space' && cosmicBody) ? 'galaxy-tag' : above ? 'above' : ''}">${altText}</span>
+      <span class="search-item-alt ${isGalaxy || isSatellite || (state.mode === 'space' && cosmicBody) ? 'galaxy-tag' : above ? 'above' : ''}">${altText}</span>
     `;
 
     btn.addEventListener('click', () => {
       closeSearchModal();
-      if (isGalaxy || (state.mode === 'space' && cosmicBody)) {
+      if (isSatellite) {
+        trackSatelliteIn3D(item.data.id);
+      } else if (isGalaxy || (state.mode === 'space' && cosmicBody)) {
         setMode('space');
         spaceEngine.flyTo(item.data.id, true);
       } else {
@@ -1089,6 +1267,537 @@ function closeSearchModal() {
 }
 
 // ============================================================================
+// Orbital Radar & Tonight's Sky Intelligence Hub (#intel-modal)
+// ============================================================================
+
+function formatCountdown(ms) {
+  if (ms <= 0) return 'OVERHEAD NOW';
+  const totalSec = Math.floor(ms / 1000);
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = n => String(n).padStart(2, '0');
+  return hrs > 0
+    ? `${pad(hrs)}h : ${pad(mins)}m : ${pad(secs)}s`
+    : `${pad(mins)}m : ${pad(secs)}s`;
+}
+
+function trackSatelliteIn3D(satId) {
+  closeIntelModal();
+  closeDestinationsSheet();
+  state.layers.stations = true;
+  syncSpaceLayers();
+  savePrefs();
+  setMode('space');
+  spaceEngine.focusOnSatellite(satId);
+  syncDestStripActive('earth');
+}
+
+function guideToSatelliteInSky(satId) {
+  const now = new Date();
+  const live = state.liveSatellites.find(s => s.sat.id === satId)
+    || orbitalIntel.getLiveStationStates(state.location.lat, state.location.lon, now, solarSystem[0]).find(s => s.sat.id === satId);
+  if (!live) return;
+  closeIntelModal();
+  closeInfoSheet();
+  setMode('sky');
+  setGuideTarget({
+    kind: 'satellite',
+    data: { id: live.sat.id, name: live.sat.name, alt: live.alt, az: live.az }
+  });
+  const altStr = `${live.alt >= 0 ? '+' : ''}${Math.round(live.alt)}° ${live.compass}`;
+  showToast(`Guiding to ${live.sat.shortName} (${altStr}) in your sky.`, 3600);
+}
+
+function guideToMeteorRadiant(shower) {
+  const now = new Date();
+  const lst = getLocalSiderealTime(now, state.location.lon);
+  const hz = raDecToAltAz(shower.ra, shower.dec, state.location.lat, lst);
+  closeIntelModal();
+  closeInfoSheet();
+  setMode('sky');
+  setGuideTarget({
+    kind: 'radiant',
+    data: {
+      id: shower.id,
+      name: `${shower.name} Radiant`,
+      ra: shower.ra,
+      dec: shower.dec,
+      alt: hz.alt,
+      az: hz.az
+    }
+  });
+  const altStr = `${hz.alt >= 0 ? '+' : ''}${Math.round(hz.alt)}° ${azToCompass(hz.az)}`;
+  showToast(`Guiding to ${shower.name} meteor radiant in ${shower.con} (${altStr}).`, 3800);
+}
+
+function updatePassCountdownTick() {
+  if (intelModal.classList.contains('hidden')) return;
+  const el = intelBody.querySelector('[data-countdown-ms]');
+  if (!el) return;
+  const targetMs = Number(el.dataset.countdownMs);
+  if (Number.isFinite(targetMs)) {
+    el.textContent = formatCountdown(targetMs - Date.now());
+  }
+}
+
+function renderIntelModal() {
+  const now = new Date();
+  const shortLoc = state.location.label.replace(/\s*\(Default\)/i, '');
+  const feedTag = orbitalIntel.liveTleLoaded || orbitalIntel.spaceWeather.live ? 'Live Space Feeds' : 'Offline Ephemeris';
+  intelLocationSub.textContent = `${shortLoc} · ${formatCoords(state.location.lat, state.location.lon)} · ${feedTag}`;
+
+  document.querySelectorAll('.intel-tab').forEach(tab => {
+    const active = tab.dataset.tab === state.intelTab;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
+
+  if (state.intelTab === 'passes') {
+    renderIntelPassesTab(now);
+  } else if (state.intelTab === 'tonight') {
+    renderIntelTonightTab(now);
+  } else if (state.intelTab === 'weather') {
+    renderIntelWeatherTab();
+  } else if (state.intelTab === 'layers') {
+    renderIntelLayersTab();
+  }
+}
+
+function renderIntelPassesTab(now) {
+  const passes = orbitalIntel.getUpcomingPasses(state.location.lat, state.location.lon, now);
+  const liveSats = state.liveSatellites.length > 0
+    ? state.liveSatellites
+    : orbitalIntel.getLiveStationStates(state.location.lat, state.location.lon, now, solarSystem[0]);
+
+  const heroPass = passes.find(p => p.visibleEye && p.endMs > now.getTime()) || passes.find(p => p.endMs > now.getTime()) || passes[0];
+  let html = '';
+
+  if (heroPass) {
+    const startStr = new Date(heroPass.startMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const heroTag = heroPass.visibleEye ? 'NEXT VISIBLE PASS' : 'NEXT OVERHEAD PASS';
+    const qualityCls = heroPass.quality === 'great' ? 'q-great' : heroPass.quality === 'good' ? 'q-good' : 'q-day';
+    const qualityTxt = heroPass.quality === 'great' ? 'BRIGHT PASS' : heroPass.quality === 'good' ? 'VISIBLE' : 'DAYLIGHT';
+    html += `
+      <div class="pass-hero">
+        <div class="pass-hero-top">
+          <span class="pass-hero-kicker">
+            <span class="pass-sat-dot" style="background:${heroPass.color};box-shadow:0 0 8px ${heroPass.color}"></span>
+            <span>${heroTag} · ${heroPass.satName.toUpperCase()}</span>
+          </span>
+          <span class="quality-badge ${qualityCls}">${qualityTxt}</span>
+        </div>
+        <div class="pass-countdown" data-countdown-ms="${heroPass.startMs}">${formatCountdown(heroPass.startMs - now.getTime())}</div>
+        <div class="pass-hero-meta">
+          Starts ${startStr} · Peak <strong>${heroPass.maxAlt}° ${heroPass.peakCompass}</strong> · Arc ${heroPass.startCompass} → ${heroPass.endCompass} · ${heroPass.durationMin} min
+        </div>
+        <div class="pass-hero-actions">
+          <button class="btn-nasa-red btn-compact" type="button" data-track-sat="${heroPass.satId}">Track in 3D</button>
+          <button class="btn-primary btn-compact" type="button" data-sky-sat="${heroPass.satId}">Point at Sky</button>
+        </div>
+      </div>
+    `;
+  }
+
+  html += `
+    <div>
+      <div class="intel-section-head">
+        <span class="intel-section-title">Live Spacecraft Telemetry</span>
+        <span class="intel-pill ${orbitalIntel.liveTleLoaded ? 'is-live' : ''}">${orbitalIntel.liveTleLoaded ? 'LIVE TLE' : '2026 EPHEMERIS'}</span>
+      </div>
+      <div class="station-grid">
+  `;
+
+  for (const s of liveSats) {
+    const altLabel = `${s.alt >= 0 ? '+' : ''}${Math.round(s.alt)}° ${s.compass}`;
+    html += `
+      <div class="station-card">
+        <div class="station-head">
+          <span class="station-title">
+            <span class="pass-sat-dot" style="background:${s.sat.color};box-shadow:0 0 7px ${s.sat.color}"></span>
+            ${s.sat.shortName}
+          </span>
+          <span class="intel-pill ${s.alt >= 0 ? 'is-live' : ''}">${s.alt >= 0 ? `UP ${altLabel}` : `${Math.round(s.altKm)} KM`}</span>
+        </div>
+        <div class="station-meta">
+          Over <strong>${s.region}</strong><br>
+          ${Math.round(s.speedKmS * 3600).toLocaleString()} km/h · ${s.isSunlit ? 'Sunlit' : 'Earth Shadow'}
+        </div>
+        <div class="station-actions">
+          <button class="intel-mini-btn" type="button" data-track-sat="${s.sat.id}">Track 3D</button>
+          <button class="intel-mini-btn accent" type="button" data-sky-sat="${s.sat.id}">Live Sky</button>
+        </div>
+      </div>
+    `;
+  }
+
+  for (const deep of DEEP_SPACE_TRACKERS) {
+    html += `
+      <div class="station-card">
+        <div class="station-head">
+          <span class="station-title">
+            <span class="pass-sat-dot" style="background:#f5c542;box-shadow:0 0 7px #f5c542"></span>
+            ${deep.name}
+          </span>
+          <span class="intel-pill">${deep.badge}</span>
+        </div>
+        <div class="station-meta">${deep.desc}</div>
+      </div>
+    `;
+  }
+
+  html += `
+      </div>
+    </div>
+    <div>
+      <div class="intel-section-head">
+        <span class="intel-section-title">Upcoming 24h Overhead Passes</span>
+        <span class="intel-pill">${passes.length} PREDICTED</span>
+      </div>
+      <div class="pass-list">
+  `;
+
+  if (passes.length === 0) {
+    html += `<div class="pass-row"><span class="pass-row-sub">No >10° passes in the next 24h at your latitude.</span></div>`;
+  } else {
+    for (const p of passes.slice(0, 10)) {
+      const tStr = new Date(p.startMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const qCls = p.quality === 'great' ? 'q-great' : p.quality === 'good' ? 'q-good' : 'q-day';
+      const qTxt = p.quality === 'great' ? 'BRIGHT' : p.quality === 'good' ? 'VISIBLE' : 'DAYLIGHT';
+      html += `
+        <button class="pass-row" type="button" data-track-sat="${p.satId}" style="width:100%;text-align:left;cursor:pointer">
+          <span class="pass-row-left">
+            <span class="pass-row-title">
+              <span class="pass-sat-dot" style="background:${p.color}"></span>
+              ${p.satName}
+            </span>
+            <span class="pass-row-sub">Peak ${p.maxAlt}° ${p.peakCompass} · ${p.startCompass}→${p.endCompass} · ${p.durationMin}m</span>
+          </span>
+          <span class="pass-row-right">
+            <span class="pass-time">${tStr}</span>
+            <span class="quality-badge ${qCls}">${qTxt}</span>
+          </span>
+        </button>
+      `;
+    }
+  }
+
+  html += '</div></div>';
+  intelBody.innerHTML = html;
+
+  intelBody.querySelectorAll('[data-track-sat]').forEach(btn => {
+    btn.addEventListener('click', () => trackSatelliteIn3D(btn.dataset.trackSat));
+  });
+  intelBody.querySelectorAll('[data-sky-sat]').forEach(btn => {
+    btn.addEventListener('click', () => guideToSatelliteInSky(btn.dataset.skySat));
+  });
+}
+
+function renderIntelTonightTab(now) {
+  const sunTimes = computeRiseSetTimes('sun', state.location.lat, state.location.lon, now);
+  const moonTimes = computeRiseSetTimes('moon', state.location.lat, state.location.lon, now);
+  const sunSky = latestBodySky.sun;
+  const moonSky = latestBodySky.moon;
+  const showers = getMeteorShowersStatus(now);
+  const eclipses = getUpcomingEclipses(now);
+
+  let html = `
+    <div>
+      <div class="intel-section-head">
+        <span class="intel-section-title">Local Sun &amp; Moon Ephemeris</span>
+        <span class="intel-pill is-live">TODAY</span>
+      </div>
+      <div class="sun-moon-grid">
+        <div class="ephem-card">
+          <span class="ephem-title">SUN</span>
+          <div class="ephem-row"><span>Sunrise</span><strong>${sunTimes.rise}</strong></div>
+          <div class="ephem-row"><span>Sunset</span><strong>${sunTimes.set}</strong></div>
+          <div class="ephem-row"><span>Now</span><strong>${sunSky ? `${sunSky.alt >= 0 ? '+' : ''}${Math.round(sunSky.alt)}° ${sunSky.compass}` : '—'}</strong></div>
+        </div>
+        <div class="ephem-card">
+          <span class="ephem-title">MOON</span>
+          <div class="ephem-row"><span>Moonrise</span><strong>${moonTimes.rise}</strong></div>
+          <div class="ephem-row"><span>Moonset</span><strong>${moonTimes.set}</strong></div>
+          <div class="ephem-row"><span>Phase</span><strong>${moonSky?.phaseName ? `${moonSky.illumination}% ${moonSky.phaseName.split(' ')[0]}` : '—'}</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="intel-section-head">
+        <span class="intel-section-title">Meteor Showers &amp; Radiants</span>
+        <span class="intel-pill">${showers.some(s => s.active) ? 'ACTIVE NOW' : 'UPCOMING'}</span>
+      </div>
+      <div class="shower-list">
+  `;
+
+  showers.forEach((sh, idx) => {
+    html += `
+      <div class="shower-card ${sh.active ? 'is-active' : ''}">
+        <div class="shower-top">
+          <span class="shower-name">${sh.name}</span>
+          <span class="intel-pill ${sh.active ? 'is-live' : ''}">${sh.badge}</span>
+        </div>
+        <div class="shower-meta">
+          Peak ${sh.peakDateStr} · Up to <strong>${sh.zhr}/hr</strong> · Radiant in ${sh.con} (${sh.parent})
+        </div>
+        <div>
+          <button class="intel-mini-btn accent" type="button" data-shower-idx="${idx}">Find Radiant in Live Sky →</button>
+        </div>
+      </div>
+    `;
+  });
+
+  html += `
+      </div>
+    </div>
+
+    <div>
+      <div class="intel-section-head">
+        <span class="intel-section-title">Planets Tonight &amp; Light-Time</span>
+        <span class="intel-pill">SPEED OF LIGHT</span>
+      </div>
+      <div class="planet-light-list">
+  `;
+
+  for (const b of solarSystem) {
+    const sky = latestBodySky[b.id];
+    if (!sky) continue;
+    const skyTxt = sky.visible ? `+${Math.round(sky.alt)}° ${sky.compass}` : 'Below';
+    html += `
+      <button class="planet-light-row" type="button" data-fly-body="${b.id}">
+        <span class="pl-name">
+          <span class="pass-sat-dot" style="background:${b.color}"></span>
+          ${b.name}
+        </span>
+        <span class="pl-sky ${sky.visible ? 'is-up' : ''}">${skyTxt}</span>
+        <span class="pl-light">${sky.lightTime}</span>
+      </button>
+    `;
+  }
+
+  html += `
+      </div>
+    </div>
+
+    <div>
+      <div class="intel-section-head">
+        <span class="intel-section-title">Upcoming Solar &amp; Lunar Eclipses</span>
+        <span class="intel-pill">2027–2028</span>
+      </div>
+      <div class="eclipse-list">
+  `;
+
+  for (const ec of eclipses) {
+    html += `
+      <div class="eclipse-row">
+        <div class="pass-row-left">
+          <span class="pass-row-title">${ec.kind}</span>
+          <span class="pass-row-sub">${ec.dateLabel} · ${ec.region}</span>
+        </div>
+        <span class="intel-pill ${ec.kind.includes('Total') ? 'is-alert' : ''}">In ${ec.days}d</span>
+      </div>
+    `;
+  }
+
+  html += '</div></div>';
+  intelBody.innerHTML = html;
+
+  intelBody.querySelectorAll('[data-shower-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sh = showers[Number(btn.dataset.showerIdx)];
+      if (sh) guideToMeteorRadiant(sh);
+    });
+  });
+
+  intelBody.querySelectorAll('[data-fly-body]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const bodyId = btn.dataset.flyBody;
+      closeIntelModal();
+      setMode('space');
+      spaceEngine.flyTo(bodyId, true);
+    });
+  });
+}
+
+function renderIntelWeatherTab() {
+  const wx = orbitalIntel.spaceWeather;
+  const aurora = orbitalIntel.getAuroraForecast(state.location.lat);
+  const kpPct = Math.max(2, Math.min(98, (wx.kp / 9) * 100));
+  const stormAlert = wx.stormLevel >= 1;
+
+  intelBody.innerHTML = `
+    <div class="kp-hero">
+      <div class="kp-top">
+        <div>
+          <span class="intel-kicker">NOAA SWPC PLANETARY K-INDEX</span>
+          <div class="kp-big">Kp ${wx.kp.toFixed(1)}</div>
+        </div>
+        <span class="intel-pill ${stormAlert ? 'is-alert' : wx.live ? 'is-live' : ''}">${wx.stormScale}</span>
+      </div>
+      <div class="kp-meter" aria-label="Planetary Kp geomagnetic index ${wx.kp.toFixed(1)} out of 9">
+        <div class="kp-marker" style="left:${kpPct}%"></div>
+      </div>
+      <div class="kp-scale-labels">
+        <span>0 Quiet</span>
+        <span>3 Unsettled</span>
+        <span>5 G1 Storm</span>
+        <span>7 G3</span>
+        <span>9 G5</span>
+      </div>
+      <div class="wx-stats-grid">
+        <div class="stat-cell"><span class="stat-label">Solar Wind</span><span class="stat-val">${wx.solarWindKmS} km/s</span></div>
+        <div class="stat-cell"><span class="stat-label">GOES Flare</span><span class="stat-val">${wx.latestFlare}</span></div>
+        <div class="stat-cell"><span class="stat-label">Feed</span><span class="stat-val">${wx.live ? 'Live NOAA' : 'Nominal'}</span></div>
+      </div>
+    </div>
+
+    <div class="aurora-card aurora-${aurora.level}">
+      <div class="intel-section-head" style="margin-bottom:0">
+        <span class="aurora-status">${aurora.status}</span>
+        <span class="intel-pill ${aurora.level === 'high' ? 'is-live' : ''}">NEEDS Kp ${aurora.neededKp}+</span>
+      </div>
+      <p class="aurora-summary">${aurora.summary}</p>
+    </div>
+
+    <div class="sd-actions">
+      <button id="btn-refresh-wx" class="btn-primary btn-compact" type="button">Refresh Live NOAA &amp; TLE Feeds</button>
+      <button id="btn-wx-sun" class="btn-secondary btn-compact" type="button">Inspect 3D Sun →</button>
+    </div>
+  `;
+
+  document.getElementById('btn-refresh-wx')?.addEventListener('click', async () => {
+    showToast('Refreshing live CelesTrak orbits & NOAA space weather…', 2200);
+    await refreshOrbitalFeeds();
+    renderIntelModal();
+  });
+
+  document.getElementById('btn-wx-sun')?.addEventListener('click', () => {
+    closeIntelModal();
+    setMode('space');
+    spaceEngine.flyTo('sun', true);
+  });
+}
+
+function renderIntelLayersTab() {
+  const layerRows = [
+    {
+      key: 'stations',
+      name: 'Live Space Stations & Observatories',
+      desc: 'ISS (Zarya), Tiangong (CSS), and Hubble with real-time orbital tracks around 3D Earth.'
+    },
+    {
+      key: 'starlink',
+      name: 'Starlink LEO Constellation Shell',
+      desc: '48 satellites across 6 inclined 53.2° low-Earth orbital planes (~550 km altitude).'
+    },
+    {
+      key: 'nav',
+      name: 'GPS & Galileo MEO Navigation Shells',
+      desc: '42 medium-Earth orbit positioning satellites (~20,200–23,222 km altitude).'
+    },
+    {
+      key: 'landmarks',
+      name: '3D Surface Landmarks & Deep-Space Orbiters',
+      desc: 'Apollo/Artemis sites & LRO on Moon; Perseverance, Curiosity & MRO on Mars; Parker Solar Probe at Sun.'
+    }
+  ];
+
+  let html = `
+    <div>
+      <div class="intel-section-head">
+        <span class="intel-section-title">3D Space Overlays</span>
+        <span class="intel-pill is-live">ZERO-DEP 3D</span>
+      </div>
+      <div class="layer-list">
+  `;
+
+  for (const row of layerRows) {
+    const checked = state.layers[row.key] ? 'checked' : '';
+    html += `
+      <div class="layer-card">
+        <div class="layer-info">
+          <span class="layer-name">${row.name}</span>
+          <span class="layer-desc">${row.desc}</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" data-layer-key="${row.key}" ${checked}>
+          <span class="switch-track"></span>
+        </label>
+      </div>
+    `;
+  }
+
+  html += `
+      </div>
+    </div>
+    <div>
+      <div class="intel-section-head">
+        <span class="intel-section-title">Quick 3D Inspections</span>
+      </div>
+      <div class="sd-actions" style="flex-wrap:wrap">
+        <button class="btn-primary btn-compact" type="button" data-quick-body="earth">3D Earth Orbits</button>
+        <button class="btn-secondary btn-compact" type="button" data-quick-body="moon">Moon Landmarks</button>
+        <button class="btn-secondary btn-compact" type="button" data-quick-body="mars">Mars Rovers</button>
+        <button class="btn-secondary btn-compact" type="button" data-quick-body="sun">Sun Probes</button>
+      </div>
+    </div>
+  `;
+
+  intelBody.innerHTML = html;
+
+  intelBody.querySelectorAll('[data-layer-key]').forEach(input => {
+    input.addEventListener('change', () => {
+      const key = input.dataset.layerKey;
+      state.layers[key] = input.checked;
+      syncSpaceLayers();
+      savePrefs();
+    });
+  });
+
+  intelBody.querySelectorAll('[data-quick-body]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.dataset.quickBody;
+      closeIntelModal();
+      setMode('space');
+      if (targetId === 'earth') {
+        spaceEngine.flyTo('earth', false, 0.56);
+      } else {
+        spaceEngine.flyTo(targetId, true);
+      }
+    });
+  });
+}
+
+function openIntelModal(tab = state.intelTab) {
+  if (tab) state.intelTab = tab;
+  closeDestinationsSheet();
+  closeSearchModal();
+  closeSettings();
+  intelModal.classList.remove('hidden');
+  renderIntelModal();
+  clearInterval(intelTickTimer);
+  intelTickTimer = setInterval(updatePassCountdownTick, 1000);
+}
+
+function closeIntelModal() {
+  intelModal.classList.add('hidden');
+  clearInterval(intelTickTimer);
+  intelTickTimer = null;
+}
+
+async function refreshOrbitalFeeds() {
+  await Promise.allSettled([
+    orbitalIntel.refreshLiveOrbits(),
+    orbitalIntel.refreshSpaceWeather()
+  ]);
+  refreshSkyData();
+  if (!intelModal.classList.contains('hidden')) {
+    renderIntelModal();
+  }
+}
+
+// ============================================================================
 // UI Sync & Event Bindings
 // ============================================================================
 
@@ -1111,6 +1820,7 @@ function syncControlUI() {
   btnToggleLabels.setAttribute('aria-pressed', String(state.showLabels));
 
   toggleGridInput.checked = state.showGrid;
+  if (toggleOledInput) toggleOledInput.checked = state.oledBlack;
   compassOffsetSlider.value = String(state.compassOffsetDeg);
   compassOffsetValue.textContent = `${state.compassOffsetDeg > 0 ? '+' : ''}${state.compassOffsetDeg}°`;
 }
@@ -1175,6 +1885,20 @@ btnToggleLabels.addEventListener('click', () => {
   state.showLabels = !state.showLabels;
   savePrefs();
   syncControlUI();
+});
+
+// Orbital Radar Modal Events (accessible from both 3D Space bar and Live Sky dock)
+btnSpaceRadar?.addEventListener('click', () => openIntelModal());
+btnSkyRadar?.addEventListener('click', () => openIntelModal());
+document.getElementById('btn-close-intel')?.addEventListener('click', closeIntelModal);
+intelModal?.addEventListener('click', e => {
+  if (e.target === intelModal) closeIntelModal();
+});
+document.querySelectorAll('.intel-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    state.intelTab = tab.dataset.tab;
+    renderIntelModal();
+  });
 });
 
 // Info Sheet Buttons
@@ -1265,6 +1989,12 @@ compassOffsetSlider.addEventListener('input', () => {
 toggleGridInput.addEventListener('change', () => {
   state.showGrid = toggleGridInput.checked;
   savePrefs();
+});
+
+toggleOledInput?.addEventListener('change', () => {
+  applyOledMode(toggleOledInput.checked);
+  savePrefs();
+  showToast(state.oledBlack ? 'OLED Pure-Black Dark Sky enabled (#000000).' : 'Standard NASA deep-space theme restored.', 2400);
 });
 
 // ============================================================================
@@ -1366,6 +2096,7 @@ async function toggleFullscreen() {
 
   // Fallback for iPhone Safari, webviews, or browsers where native Fullscreen is unavailable:
   closeSearchModal();
+  closeIntelModal();
   closeSettings();
   closeDestinationsSheet();
   state.cinemaMode = true;
@@ -1378,6 +2109,7 @@ function toggleCinemaHud() {
   state.cinemaMode = !state.cinemaMode;
   if (state.cinemaMode) {
     closeSearchModal();
+    closeIntelModal();
     closeSettings();
     closeDestinationsSheet();
   }
@@ -1409,10 +2141,12 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     const hadModal =
       !searchModal.classList.contains('hidden') ||
+      !intelModal.classList.contains('hidden') ||
       !settingsModal.classList.contains('hidden') ||
       !infoSheet.classList.contains('hidden') ||
       !destinationsSheet.classList.contains('hidden');
     closeSearchModal();
+    closeIntelModal();
     closeSettings();
     closeInfoSheet();
     closeDestinationsSheet();
@@ -1446,7 +2180,10 @@ refreshSkyData();
 spaceEngine.focusOnLocation(state.location.lat, state.location.lon, { flyIfAway: false, pauseOrbit: false });
 setMode('sky');
 
+// Non-blocking background sync of live CelesTrak TLE orbits & NOAA SWPC space weather (silent offline fallback)
+refreshOrbitalFeeds();
 setInterval(refreshSkyData, 3000);
+setInterval(refreshOrbitalFeeds, 15 * 60 * 1000);
 
 let lastHudUpdate = 0;
 function animate(timeMs) {
