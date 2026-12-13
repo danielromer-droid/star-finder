@@ -38,7 +38,7 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.7';
+const APP_VERSION = 'v1.8';
 const APP_BUILD_DESC = 'Live Space Imagery & Orbital Radar';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
@@ -502,6 +502,14 @@ function closeDestinationsSheet() {
 
 btnAllDestinations.addEventListener('click', toggleDestinationsSheet);
 document.getElementById('btn-close-dest-sheet').addEventListener('click', closeDestinationsSheet);
+
+// Allow PC mouse wheel to scroll the 3D quick-jump destination strip horizontally
+spaceDestStrip?.addEventListener('wheel', e => {
+  if (spaceDestStrip.scrollWidth > spaceDestStrip.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    e.preventDefault();
+    spaceDestStrip.scrollLeft += e.deltaY;
+  }
+}, { passive: false });
 
 let latestBodySky = {};
 
@@ -1457,6 +1465,16 @@ function renderIntelModal() {
   }
 }
 
+function stepImageryWorld(delta) {
+  const len = IMAGERY_WORLDS.length;
+  if (!len) return;
+  const curIdx = Math.max(0, IMAGERY_WORLDS.findIndex(w => w.id === (state.imageryWorld || 'sun')));
+  const nextIdx = (curIdx + delta + len) % len;
+  state.imageryWorld = IMAGERY_WORLDS[nextIdx].id;
+  state.imageryIndex = 0;
+  renderIntelPhotosTab(new Date());
+}
+
 function renderIntelPhotosTab(now) {
   const worldId = state.imageryWorld || 'sun';
   const items = liveImagery.getItemsForWorld(worldId, { now, moonSky: latestBodySky.moon });
@@ -1467,11 +1485,11 @@ function renderIntelPhotosTab(now) {
   let worldPills = '';
   for (const w of IMAGERY_WORLDS) {
     const isAct = w.id === worldId ? 'active' : '';
-    const liveDot = w.live ? '<span class="world-pill-live">LIVE</span>' : '';
+    const liveDot = w.live ? '<span class="world-pill-live" aria-label="Live feed">LIVE</span>' : '';
     worldPills += `
-      <button class="world-pill ${isAct}" type="button" data-img-world="${w.id}">
+      <button class="world-pill ${isAct}" type="button" role="tab" aria-selected="${w.id === worldId}" data-img-world="${w.id}" title="${w.label}${w.live ? ' (Live feed)' : ''}">
         <span class="world-pill-dot" style="background:${w.color}"></span>
-        <span>${w.label}</span>
+        <span class="world-pill-name">${w.label}</span>
         ${liveDot}
       </button>
     `;
@@ -1498,26 +1516,29 @@ function renderIntelPhotosTab(now) {
 
     ${active ? `
     <div class="live-cam-card">
-      <button id="btn-live-cam-zoom" class="live-cam-stage" type="button" aria-label="Open full-screen view of ${active.title}">
-        <img id="live-cam-img" src="${active.url}" alt="${active.title}" decoding="sync">
-        <span class="live-cam-zoom-hint">Tap to Zoom</span>
-      </button>
+      <div class="live-cam-stage-wrap">
+        <button id="btn-cam-prev" class="cam-nav-btn cam-nav-prev" type="button" aria-label="Previous world" title="Previous world (←)">&#8249;</button>
+        <button id="btn-live-cam-zoom" class="live-cam-stage" type="button" aria-label="Open full-screen view of ${active.title}">
+          <img id="live-cam-img" src="${active.url}" alt="${active.title}" decoding="sync">
+          <span class="live-cam-zoom-hint">Tap to Zoom</span>
+        </button>
+        <button id="btn-cam-next" class="cam-nav-btn cam-nav-next" type="button" aria-label="Next world" title="Next world (→)">&#8250;</button>
+      </div>
       <div class="live-cam-meta">
         <div class="live-cam-head">
-          <h3 class="live-cam-title">${active.title}</h3>
           <span class="intel-pill ${isLiveBadge ? 'is-live' : ''}">${active.badge}</span>
+          <h3 class="live-cam-title">${active.title}</h3>
         </div>
         <p class="live-cam-credit">${active.credit}</p>
         <p class="live-cam-desc">${active.desc}</p>
         ${channelPills ? `<div class="channel-strip" role="group" aria-label="Camera or wavelength filter">${channelPills}</div>` : ''}
+        <div class="live-cam-actions">
+          <button id="btn-refresh-pics" class="btn-secondary btn-compact" type="button">Refresh Live</button>
+          <button id="btn-pic-to-3d" class="btn-primary btn-compact" type="button">Explore in 3D →</button>
+        </div>
       </div>
     </div>
     ` : ''}
-
-    <div class="sd-actions">
-      <button id="btn-refresh-pics" class="btn-primary btn-compact" type="button">Refresh Live Feeds</button>
-      <button id="btn-pic-to-3d" class="btn-secondary btn-compact" type="button">Explore in 3D →</button>
-    </div>
   `;
 
   intelBody.innerHTML = html;
@@ -1528,6 +1549,9 @@ function renderIntelPhotosTab(now) {
   document.getElementById('btn-live-cam-zoom')?.addEventListener('click', () => {
     if (active) openPhotoLightbox(active);
   });
+
+  document.getElementById('btn-cam-prev')?.addEventListener('click', () => stepImageryWorld(-1));
+  document.getElementById('btn-cam-next')?.addEventListener('click', () => stepImageryWorld(1));
 
   intelBody.querySelectorAll('[data-img-world]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -2419,6 +2443,19 @@ window.addEventListener('keydown', e => {
   }
 
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+
+  if (!intelModal.classList.contains('hidden') && state.intelTab === 'photos' && (!photoLightbox || photoLightbox.classList.contains('hidden'))) {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      stepImageryWorld(-1);
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      stepImageryWorld(1);
+      return;
+    }
+  }
 
   if (e.key === 'f' || e.key === 'F') {
     e.preventDefault();

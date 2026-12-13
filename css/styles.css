@@ -2015,10 +2015,66 @@ body.fs-cinema .guide-banner {
   color: #9effda;
 }
 
+/* Sleek Dark NASA Custom Scrollbars (prevents bright white Windows scrollbars) */
+.intel-body,
+.settings-body,
+.search-results,
+.sd-body,
+.ds-list,
+.info-sheet {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(88, 166, 255, 0.34) transparent;
+}
+
+.intel-body::-webkit-scrollbar,
+.settings-body::-webkit-scrollbar,
+.search-results::-webkit-scrollbar,
+.sd-body::-webkit-scrollbar,
+.ds-list::-webkit-scrollbar,
+.info-sheet::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.intel-body::-webkit-scrollbar-track,
+.settings-body::-webkit-scrollbar-track,
+.search-results::-webkit-scrollbar-track,
+.sd-body::-webkit-scrollbar-track,
+.ds-list::-webkit-scrollbar-track,
+.info-sheet::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.intel-body::-webkit-scrollbar-thumb,
+.settings-body::-webkit-scrollbar-thumb,
+.search-results::-webkit-scrollbar-thumb,
+.sd-body::-webkit-scrollbar-thumb,
+.ds-list::-webkit-scrollbar-thumb,
+.info-sheet::-webkit-scrollbar-thumb {
+  background: rgba(88, 166, 255, 0.32);
+  border-radius: 999px;
+}
+
+.intel-body::-webkit-scrollbar-thumb:hover,
+.settings-body::-webkit-scrollbar-thumb:hover,
+.search-results::-webkit-scrollbar-thumb:hover,
+.sd-body::-webkit-scrollbar-thumb:hover,
+.ds-list::-webkit-scrollbar-thumb:hover,
+.info-sheet::-webkit-scrollbar-thumb:hover {
+  background: rgba(88, 166, 255, 0.56);
+}
+
 .intel-panel {
-  max-width: 540px;
+  max-width: 560px;
   min-height: min(68dvh, 560px);
-  max-height: min(86dvh, 710px);
+  max-height: min(88dvh, 740px);
+}
+
+@media (min-width: 780px) {
+  .intel-panel {
+    max-width: 780px;
+    max-height: min(88dvh, 780px);
+  }
 }
 
 .intel-header {
@@ -2676,44 +2732,46 @@ body.oled-black .lightbox-card {
    ========================================================================== */
 
 .live-world-strip {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-
-.live-world-strip::-webkit-scrollbar {
-  display: none;
 }
 
 .world-pill {
-  flex: none;
-  display: inline-flex;
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  border-radius: 999px;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 7px 6px;
+  border-radius: 10px;
   border: 1px solid var(--border-hairline);
   background: var(--surface-subtle);
   color: var(--text-secondary);
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: 9.8px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
 }
 
 .world-pill:hover {
   color: var(--text-primary);
   border-color: var(--border-strong);
+  background: var(--surface-hover);
 }
 
-.world-pill.active {
+.world-pill.active,
+.world-pill.active:hover {
   background: var(--nasa-blue);
   border-color: var(--nasa-blue-bright);
   color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 152, 255, 0.28);
 }
 
 .world-pill-dot {
@@ -2723,11 +2781,65 @@ body.oled-black .lightbox-card {
   flex-shrink: 0;
 }
 
+.world-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .world-pill-live {
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 7.8px;
   color: #6df5c1;
   font-weight: 600;
+  flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+  .intel-header {
+    padding: 11px 13px 9px;
+  }
+  .intel-kicker {
+    font-size: 8.4px;
+    letter-spacing: 0.08em;
+  }
+  .intel-sub {
+    font-size: 10px;
+  }
+  .intel-body {
+    padding: 11px 12px;
+    gap: 11px;
+  }
+  .live-world-strip {
+    gap: 4px;
+  }
+  .world-pill {
+    flex-direction: column;
+    padding: 6px 2px 5px;
+    gap: 4px;
+    font-size: 7.4px;
+    letter-spacing: 0.01em;
+    border-radius: 9px;
+  }
+  .world-pill-dot {
+    width: 7px;
+    height: 7px;
+  }
+  .world-pill-name {
+    max-width: 100%;
+  }
+  .world-pill-live {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 4.5px;
+    height: 4.5px;
+    border-radius: 50%;
+    background: #38e8a8;
+    box-shadow: 0 0 5px #38e8a8;
+    color: transparent;
+    overflow: hidden;
+    font-size: 0;
+  }
 }
 
 .intel-body > * {
@@ -2735,21 +2847,29 @@ body.oled-black .lightbox-card {
 }
 
 .live-cam-card {
-  border-radius: 15px;
-  background: rgba(6, 12, 24, 0.85);
+  border-radius: 16px;
+  background: rgba(6, 12, 24, 0.88);
   border: 1px solid var(--border-strong);
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr;
   flex-shrink: 0;
+}
+
+.live-cam-stage-wrap {
+  position: relative;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .live-cam-stage {
   position: relative;
   width: 100%;
-  min-height: 210px;
-  aspect-ratio: 16 / 11;
-  max-height: 310px;
+  min-height: 220px;
+  aspect-ratio: 4 / 3;
+  max-height: 330px;
   background: #000000;
   display: flex;
   align-items: center;
@@ -2757,8 +2877,17 @@ body.oled-black .lightbox-card {
   cursor: zoom-in;
   overflow: hidden;
   border: 0;
-  padding: 0;
+  padding: 6px 10px;
   flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+  .live-cam-stage {
+    min-height: 190px;
+    aspect-ratio: 16 / 11;
+    max-height: 245px;
+    padding: 6px 14px;
+  }
 }
 
 .live-cam-stage img {
@@ -2768,14 +2897,55 @@ body.oled-black .lightbox-card {
   display: block;
 }
 
+.cam-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(164, 196, 236, 0.34);
+  background: rgba(5, 11, 24, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #eaf2ff;
+  opacity: 0.84;
+  font-size: 18px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease, transform 0.12s ease;
+}
+
+.cam-nav-btn:hover {
+  opacity: 1;
+  background: rgba(11, 61, 145, 0.88);
+  border-color: var(--nasa-blue-bright);
+  color: #ffffff;
+}
+
+.cam-nav-btn:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+.cam-nav-prev {
+  left: 8px;
+}
+
+.cam-nav-next {
+  right: 8px;
+}
+
 .live-cam-zoom-hint {
   position: absolute;
   right: 10px;
   bottom: 10px;
   padding: 4px 9px;
   border-radius: 999px;
-  background: rgba(4, 9, 20, 0.8);
-  border: 1px solid rgba(164, 196, 236, 0.3);
+  background: rgba(4, 9, 20, 0.82);
+  border: 1px solid rgba(164, 196, 236, 0.32);
   color: #e6f0ff;
   font-family: var(--font-mono);
   font-size: 9.5px;
@@ -2786,23 +2956,24 @@ body.oled-black .lightbox-card {
 }
 
 .live-cam-meta {
-  padding: 12px 13px;
+  padding: 13px 14px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .live-cam-head {
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 5px;
 }
 
 .live-cam-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.25;
@@ -2818,7 +2989,7 @@ body.oled-black .lightbox-card {
 .live-cam-desc {
   margin: 0;
   font-size: 12px;
-  line-height: 1.48;
+  line-height: 1.5;
   color: #cbd8ea;
 }
 
@@ -2850,6 +3021,41 @@ body.oled-black .lightbox-card {
   background: rgba(56, 152, 255, 0.22);
   border-color: var(--nasa-blue-bright);
   color: #ffffff;
+}
+
+.live-cam-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.live-cam-actions > button {
+  flex: 1;
+  white-space: nowrap;
+}
+
+@media (min-width: 740px) {
+  .live-cam-card {
+    grid-template-columns: 1.18fr 1fr;
+    align-items: stretch;
+  }
+  .live-cam-stage-wrap {
+    border-right: 1px solid var(--border-hairline);
+  }
+  .live-cam-stage {
+    min-height: 360px;
+    max-height: 410px;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+  .live-cam-meta {
+    padding: 15px 16px;
+    gap: 10px;
+  }
+  .live-cam-title {
+    font-size: 15px;
+  }
 }
 
 /* Compact Live Space Photo Preview Inside 3D Mission Dossier */
