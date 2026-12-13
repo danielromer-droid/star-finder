@@ -111,6 +111,16 @@ export const PLANET_MISSION_GALLERY = {
   ],
   venus: [
     {
+      id: 'mariner10-clouds',
+      shortLabel: 'Mariner 10 Clouds',
+      title: 'Venus · NASA Mariner 10 Cloud Tops',
+      badge: 'NASA MARINER 10',
+      credit: 'NASA / JPL-Caltech · PIA23791',
+      desc: 'Natural-color (left) and contrast-enhanced (right) views of Venus’s dense, swirling sulfuric-acid cloud decks captured by NASA’s Mariner 10.',
+      url: 'https://images-assets.nasa.gov/image/PIA23791/PIA23791~small.jpg',
+      fallback: 'https://images-assets.nasa.gov/image/PIA00271/PIA00271~medium.jpg'
+    },
+    {
       id: 'magellan-radar',
       shortLabel: 'Magellan Radar',
       title: 'Venus · NASA Magellan Global Radar Map',
