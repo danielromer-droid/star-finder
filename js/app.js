@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.9';
-const APP_BUILD_DESC = 'Live ISS Video Streams & Orbital Radar';
+const APP_VERSION = 'v1.10';
+const APP_BUILD_DESC = 'Sen 4K ISS Live & Orbital Radar';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -130,7 +130,6 @@ const pipTitle = document.getElementById('pip-title');
 const pipFrameWrap = document.getElementById('pip-frame-wrap');
 const pipIssStatus = document.getElementById('pip-iss-status');
 const pipSourceLink = document.getElementById('pip-source-link');
-const btnPipSwitch = document.getElementById('btn-pip-switch');
 const btnPipExpand = document.getElementById('btn-pip-expand');
 const btnPipCollapse = document.getElementById('btn-pip-collapse');
 const btnPipClose = document.getElementById('btn-pip-close');
@@ -701,9 +700,9 @@ function renderSatelliteDossier(satId) {
       sdLivePhoto.innerHTML = `
         <img class="sd-live-photo-thumb" src="${leadStream.posterUrl}" alt="Live 4K Earth from ISS" decoding="sync">
         <div class="sd-live-photo-info">
-          <span class="sd-live-photo-kicker">LIVE 4K &amp; HD STREAM · SEN + NASA</span>
+          <span class="sd-live-photo-kicker">LIVE 4K STREAM · SEN SPACETV-1</span>
           <span class="sd-live-photo-title">Watch Earth Live from the ISS</span>
-          <span class="sd-live-photo-cta">Tap for Sen 4K &amp; NASA HD Live TV →</span>
+          <span class="sd-live-photo-cta">Tap for Sen 4K Live TV (sen.com/live) →</span>
         </div>
       `;
       bindSafeImgFallback(sdLivePhoto.querySelector('img'), { fallback: './textures/earth.jpg' });
@@ -1599,28 +1598,28 @@ function renderIntelTvTab(now) {
   const issSunCls = iss && !iss.isSunlit ? 'is-night' : '';
   const issSunTxt = iss ? (iss.isSunlit ? '☀ DAYLIGHT' : '☾ NIGHT SIDE') : 'ORBITING';
 
-  const switcherHtml = LIVE_VIDEO_STREAMS.map(stream => {
-    const isAct = stream.id === active.id ? 'active' : '';
-    return `
-      <button class="tv-stream-card ${isAct}" type="button" data-tv-stream="${stream.id}" aria-pressed="${stream.id === active.id}">
-        <span class="tv-stream-top">
-          <span class="tv-stream-name"><span class="tab-live-dot" aria-hidden="true"></span>${stream.shortLabel}</span>
-          <span class="tv-stream-badge">${stream.badge}</span>
-        </span>
-        <span class="tv-stream-sub">${stream.kicker}</span>
-      </button>
-    `;
-  }).join('');
+  const switcherHtml = LIVE_VIDEO_STREAMS.length > 1
+    ? `<div class="tv-stream-switcher" role="group" aria-label="Choose live ISS video feed">${LIVE_VIDEO_STREAMS.map(stream => {
+        const isAct = stream.id === active.id ? 'active' : '';
+        return `
+          <button class="tv-stream-card ${isAct}" type="button" data-tv-stream="${stream.id}" aria-pressed="${stream.id === active.id}">
+            <span class="tv-stream-top">
+              <span class="tv-stream-name"><span class="tab-live-dot" aria-hidden="true"></span>${stream.shortLabel}</span>
+              <span class="tv-stream-badge">${stream.badge}</span>
+            </span>
+            <span class="tv-stream-sub">${stream.kicker}</span>
+          </button>
+        `;
+      }).join('')}</div>`
+    : '';
 
   intelBody.innerHTML = `
     <div>
-      <div class="intel-section-head">
-        <span class="intel-section-title">24/7 Live Earth Video From Orbit</span>
-        <span class="intel-pill is-live">ISS · 420 KM ALT</span>
+      <div class="intel-section-head" style="margin-bottom:${switcherHtml ? '7px' : '0'}">
+        <span class="intel-section-title">${active.kicker} · 24/7 Earth From Orbit</span>
+        <span class="intel-pill is-live">${active.badge}</span>
       </div>
-      <div class="tv-stream-switcher" role="group" aria-label="Choose live ISS video feed">
-        ${switcherHtml}
-      </div>
+      ${switcherHtml}
     </div>
 
     <div class="tv-stage-card">
@@ -2256,13 +2255,6 @@ function closeIntelModal() {
     intelBody.innerHTML = '';
   }
 }
-
-btnPipSwitch?.addEventListener('click', () => {
-  const curIdx = LIVE_VIDEO_STREAMS.findIndex(s => s.id === state.liveStreamId);
-  const next = LIVE_VIDEO_STREAMS[(curIdx + 1) % LIVE_VIDEO_STREAMS.length];
-  openLiveTvPip(next.id);
-  showToast(`Switched pinned stream to ${next.shortLabel}.`, 2200);
-});
 
 btnPipExpand?.addEventListener('click', () => {
   const activeId = state.liveStreamId;

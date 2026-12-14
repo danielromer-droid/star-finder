@@ -3478,7 +3478,7 @@ body.oled-black .lightbox-card {
 @media (min-width: 740px) {
   .tv-player-wrap {
     aspect-ratio: auto;
-    height: 300px;
+    height: 362px;
   }
   .tv-meta {
     padding: 10px 14px 12px;
