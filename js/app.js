@@ -32,14 +32,15 @@ import {
 import {
   LiveImageryManager,
   IMAGERY_WORLDS,
+  LIVE_VIDEO_STREAMS,
   getLiveAuroraMap
 } from './live-imagery.js';
 import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.8';
-const APP_BUILD_DESC = 'Live Space Imagery & Orbital Radar';
+const APP_VERSION = 'v1.9';
+const APP_BUILD_DESC = 'Live ISS Video Streams & Orbital Radar';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -66,6 +67,9 @@ const state = {
   spaceSelected: null,
   spaceSelectedSatId: null,
   intelTab: 'passes',
+  liveStreamId: 'sen-stv1',
+  pipOpen: false,
+  pipCollapsed: false,
   imageryWorld: 'sun',
   imageryIndex: 0,
   searchFilter: 'visible',
@@ -77,6 +81,7 @@ let solarSystem = [];
 let arStream = null;
 let toastTimer = null;
 let intelTickTimer = null;
+let pipTickTimer = null;
 
 // DOM references — Shared & Live Sky
 const canvas = document.getElementById('sky-canvas');
@@ -119,6 +124,16 @@ const intelBody = document.getElementById('intel-body');
 const intelLocationSub = document.getElementById('intel-location-sub');
 const btnSpaceRadar = document.getElementById('btn-space-radar');
 const btnSkyRadar = document.getElementById('btn-sky-radar');
+
+const liveTvPip = document.getElementById('live-tv-pip');
+const pipTitle = document.getElementById('pip-title');
+const pipFrameWrap = document.getElementById('pip-frame-wrap');
+const pipIssStatus = document.getElementById('pip-iss-status');
+const pipSourceLink = document.getElementById('pip-source-link');
+const btnPipSwitch = document.getElementById('btn-pip-switch');
+const btnPipExpand = document.getElementById('btn-pip-expand');
+const btnPipCollapse = document.getElementById('btn-pip-collapse');
+const btnPipClose = document.getElementById('btn-pip-close');
 
 const photoLightbox = document.getElementById('photo-lightbox');
 const lbBadge = document.getElementById('lb-badge');
@@ -678,7 +693,26 @@ function renderSatelliteDossier(satId) {
     ? `<span class="sd-live-dot"></span><span>OVERHEAD IN YOUR SKY · ${altStr} · ${Math.round(live.rangeKm).toLocaleString()} KM</span>`
     : `<span class="sd-live-dot"></span><span>NOW OVER ${live.region.toUpperCase()} · ${Math.round(live.altKm)} KM ALT · ${live.isSunlit ? 'SUNLIT' : 'ECLIPSED'}</span>`;
   sdLiveStrip.classList.remove('hidden');
-  updateDossierLivePhoto(null);
+  if (satId === 'iss' && sdLivePhoto) {
+    const leadStream = LIVE_VIDEO_STREAMS[0];
+    const key = `iss-live-tv:${leadStream.id}`;
+    if (sdLivePhoto.dataset.photoKey !== key) {
+      sdLivePhoto.dataset.photoKey = key;
+      sdLivePhoto.innerHTML = `
+        <img class="sd-live-photo-thumb" src="${leadStream.posterUrl}" alt="Live 4K Earth from ISS" decoding="sync">
+        <div class="sd-live-photo-info">
+          <span class="sd-live-photo-kicker">LIVE 4K &amp; HD STREAM · SEN + NASA</span>
+          <span class="sd-live-photo-title">Watch Earth Live from the ISS</span>
+          <span class="sd-live-photo-cta">Tap for Sen 4K &amp; NASA HD Live TV →</span>
+        </div>
+      `;
+      bindSafeImgFallback(sdLivePhoto.querySelector('img'), { fallback: './textures/earth.jpg' });
+    }
+    sdLivePhoto.onclick = () => openIntelModal('tv');
+    sdLivePhoto.classList.remove('hidden');
+  } else {
+    updateDossierLivePhoto(null);
+  }
 
   sdStats.innerHTML = `
     <div class="stat-cell"><span class="stat-label">Altitude</span><span class="stat-val">${Math.round(live.altKm)} km</span></div>
@@ -1428,13 +1462,102 @@ function guideToMeteorRadiant(shower) {
   showToast(`Guiding to ${shower.name} meteor radiant in ${shower.con} (${altStr}).`, 3800);
 }
 
+function getLiveIssSnapshot(now = new Date()) {
+  const fromState = state.liveSatellites.find(s => s.sat.id === 'iss');
+  if (fromState) return fromState;
+  const computed = orbitalIntel.getLiveStationStates(state.location.lat, state.location.lon, now, solarSystem[0]);
+  return computed.find(s => s.sat.id === 'iss') || null;
+}
+
+function getActiveLiveStream(streamId = state.liveStreamId) {
+  return LIVE_VIDEO_STREAMS.find(s => s.id === streamId) || LIVE_VIDEO_STREAMS[0];
+}
+
+function buildStreamIframeHtml(stream, { pip = false } = {}) {
+  const src = pip ? stream.pipEmbedUrl : stream.embedUrl;
+  return `<iframe src="${src}" title="${stream.title}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+}
+
+function syncLiveIssTelemetryTick() {
+  const iss = getLiveIssSnapshot(new Date());
+  if (!iss) return;
+  const altKm = Math.round(iss.altKm);
+  const spdKmh = Math.round(iss.speedKmS * 3600).toLocaleString();
+  const sunLabel = iss.isSunlit ? '☀ DAYLIGHT' : '☾ NIGHT SIDE';
+
+  const tvRegion = document.getElementById('tv-iss-region');
+  const tvMetrics = document.getElementById('tv-iss-metrics');
+  const tvSun = document.getElementById('tv-iss-sun');
+  if (tvRegion) tvRegion.textContent = `ISS OVER ${iss.region.toUpperCase()}`;
+  if (tvMetrics) tvMetrics.textContent = `${altKm} KM · ${spdKmh} KM/H`;
+  if (tvSun) {
+    tvSun.textContent = sunLabel;
+    tvSun.classList.toggle('is-night', !iss.isSunlit);
+  }
+
+  if (state.pipOpen && pipIssStatus) {
+    pipIssStatus.textContent = `ISS OVER ${iss.region.toUpperCase()} · ${altKm} KM · ${iss.isSunlit ? 'SUNLIT' : 'NIGHT'}`;
+  }
+}
+
+function openLiveTvPip(streamId = state.liveStreamId) {
+  const stream = getActiveLiveStream(streamId);
+  state.liveStreamId = stream.id;
+  state.pipOpen = true;
+  state.pipCollapsed = false;
+
+  if (pipTitle) pipTitle.textContent = stream.shortLabel.toUpperCase();
+  if (pipSourceLink) {
+    pipSourceLink.href = stream.sourceUrl;
+    pipSourceLink.textContent = stream.id === 'sen-stv1' ? 'sen.com/live ↗' : 'YouTube ↗';
+  }
+  if (pipFrameWrap) {
+    pipFrameWrap.innerHTML = buildStreamIframeHtml(stream, { pip: true });
+  }
+  if (liveTvPip) {
+    liveTvPip.classList.remove('hidden', 'is-collapsed');
+  }
+  if (btnPipCollapse) {
+    btnPipCollapse.textContent = '—';
+    btnPipCollapse.title = 'Collapse video';
+  }
+
+  syncLiveIssTelemetryTick();
+  clearInterval(pipTickTimer);
+  pipTickTimer = setInterval(syncLiveIssTelemetryTick, 1000);
+}
+
+function closeLiveTvPip() {
+  state.pipOpen = false;
+  state.pipCollapsed = false;
+  clearInterval(pipTickTimer);
+  pipTickTimer = null;
+  if (pipFrameWrap) pipFrameWrap.innerHTML = '';
+  liveTvPip?.classList.add('hidden');
+  liveTvPip?.classList.remove('is-collapsed');
+}
+
+function toggleLiveTvPipCollapse() {
+  if (!state.pipOpen || !liveTvPip) return;
+  state.pipCollapsed = !state.pipCollapsed;
+  liveTvPip.classList.toggle('is-collapsed', state.pipCollapsed);
+  if (btnPipCollapse) {
+    btnPipCollapse.textContent = state.pipCollapsed ? '▢' : '—';
+    btnPipCollapse.title = state.pipCollapsed ? 'Show video' : 'Collapse video';
+  }
+}
+
 function updatePassCountdownTick() {
   if (intelModal.classList.contains('hidden')) return;
   const el = intelBody.querySelector('[data-countdown-ms]');
-  if (!el) return;
-  const targetMs = Number(el.dataset.countdownMs);
-  if (Number.isFinite(targetMs)) {
-    el.textContent = formatCountdown(targetMs - Date.now());
+  if (el) {
+    const targetMs = Number(el.dataset.countdownMs);
+    if (Number.isFinite(targetMs)) {
+      el.textContent = formatCountdown(targetMs - Date.now());
+    }
+  }
+  if (state.intelTab === 'tv') {
+    syncLiveIssTelemetryTick();
   }
 }
 
@@ -1454,6 +1577,9 @@ function renderIntelModal() {
 
   if (state.intelTab === 'passes') {
     renderIntelPassesTab(now);
+  } else if (state.intelTab === 'tv') {
+    if (state.pipOpen) closeLiveTvPip();
+    renderIntelTvTab(now);
   } else if (state.intelTab === 'photos') {
     renderIntelPhotosTab(now);
   } else if (state.intelTab === 'tonight') {
@@ -1463,6 +1589,96 @@ function renderIntelModal() {
   } else if (state.intelTab === 'layers') {
     renderIntelLayersTab();
   }
+}
+
+function renderIntelTvTab(now) {
+  const active = getActiveLiveStream(state.liveStreamId);
+  const iss = getLiveIssSnapshot(now);
+  const issRegion = iss ? `ISS OVER ${iss.region.toUpperCase()}` : 'ISS ORBITAL TELEMETRY LIVE';
+  const issMetrics = iss ? `${Math.round(iss.altKm)} KM · ${Math.round(iss.speedKmS * 3600).toLocaleString()} KM/H` : '420 KM · 27,600 KM/H';
+  const issSunCls = iss && !iss.isSunlit ? 'is-night' : '';
+  const issSunTxt = iss ? (iss.isSunlit ? '☀ DAYLIGHT' : '☾ NIGHT SIDE') : 'ORBITING';
+
+  const switcherHtml = LIVE_VIDEO_STREAMS.map(stream => {
+    const isAct = stream.id === active.id ? 'active' : '';
+    return `
+      <button class="tv-stream-card ${isAct}" type="button" data-tv-stream="${stream.id}" aria-pressed="${stream.id === active.id}">
+        <span class="tv-stream-top">
+          <span class="tv-stream-name"><span class="tab-live-dot" aria-hidden="true"></span>${stream.shortLabel}</span>
+          <span class="tv-stream-badge">${stream.badge}</span>
+        </span>
+        <span class="tv-stream-sub">${stream.kicker}</span>
+      </button>
+    `;
+  }).join('');
+
+  intelBody.innerHTML = `
+    <div>
+      <div class="intel-section-head">
+        <span class="intel-section-title">24/7 Live Earth Video From Orbit</span>
+        <span class="intel-pill is-live">ISS · 420 KM ALT</span>
+      </div>
+      <div class="tv-stream-switcher" role="group" aria-label="Choose live ISS video feed">
+        ${switcherHtml}
+      </div>
+    </div>
+
+    <div class="tv-stage-card">
+      <div class="tv-player-wrap">
+        ${buildStreamIframeHtml(active, { pip: false })}
+      </div>
+      <div class="tv-iss-bar" aria-live="polite">
+        <span class="tv-iss-loc">
+          <span class="pass-sat-dot" style="background:#38e8a8;box-shadow:0 0 7px #38e8a8"></span>
+          <span id="tv-iss-region">${issRegion}</span>
+        </span>
+        <span class="tv-iss-metrics">
+          <span id="tv-iss-metrics">${issMetrics}</span>
+          <span id="tv-iss-sun" class="tv-iss-sun ${issSunCls}">${issSunTxt}</span>
+        </span>
+      </div>
+      <div class="tv-meta">
+        <p class="tv-desc">${active.desc}</p>
+        <div class="tv-actions">
+          <button id="btn-tv-pin-3d" class="btn-nasa-red btn-compact" type="button">Pin Over 3D Globe</button>
+          <button id="btn-tv-track-iss" class="btn-primary btn-compact" type="button">Track ISS 3D →</button>
+          <a class="btn-secondary btn-compact" href="${active.sourceUrl}" target="_blank" rel="noopener">${active.sourceLabel}</a>
+        </div>
+      </div>
+    </div>
+  `;
+
+  intelBody.querySelectorAll('[data-tv-stream]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (state.liveStreamId === btn.dataset.tvStream) return;
+      state.liveStreamId = btn.dataset.tvStream;
+      renderIntelTvTab(new Date());
+    });
+  });
+
+  document.getElementById('btn-tv-pin-3d')?.addEventListener('click', () => {
+    const streamId = active.id;
+    closeIntelModal();
+    closeDestinationsSheet();
+    state.layers.stations = true;
+    syncSpaceLayers();
+    savePrefs();
+    setMode('space');
+    spaceEngine.focusOnSatellite('iss');
+    // Close the satellite dossier opened by focusOnSatellite so the 3D Earth + PiP stay unobstructed
+    spaceEngine.selectedId = null;
+    state.spaceSelected = null;
+    state.spaceSelectedSatId = null;
+    spaceDossier.classList.add('hidden');
+    document.body.classList.remove('dossier-open');
+    syncDestStripActive('earth');
+    openLiveTvPip(streamId);
+    showToast(`Pinned ${active.shortLabel} over live 3D ISS orbit.`, 2800);
+  });
+
+  document.getElementById('btn-tv-track-iss')?.addEventListener('click', () => {
+    trackSatelliteIn3D('iss');
+  });
 }
 
 function stepImageryWorld(delta) {
@@ -1500,6 +1716,9 @@ function renderIntelPhotosTab(now) {
     items.forEach((it, idx) => {
       channelPills += `<button class="channel-pill ${idx === safeIdx ? 'active' : ''}" type="button" data-img-idx="${idx}">${it.shortLabel}</button>`;
     });
+  }
+  if (worldId === 'earth') {
+    channelPills += `<button id="btn-earth-live-tv" class="channel-pill channel-pill-live" type="button">● Live 4K ISS Video →</button>`;
   }
 
   const isLiveBadge = active && /live|daily|sol/i.test(active.badge || '');
@@ -1568,6 +1787,11 @@ function renderIntelPhotosTab(now) {
     });
   });
 
+  document.getElementById('btn-earth-live-tv')?.addEventListener('click', () => {
+    state.intelTab = 'tv';
+    renderIntelModal();
+  });
+
   document.getElementById('btn-refresh-pics')?.addEventListener('click', async () => {
     showToast('Refreshing live NASA SDO, DSCOVR EPIC & Mars Perseverance imagery…', 2400);
     await liveImagery.refreshLiveFeeds();
@@ -1611,6 +1835,7 @@ function renderIntelPassesTab(now) {
         <div class="pass-hero-actions">
           <button class="btn-nasa-red btn-compact" type="button" data-track-sat="${heroPass.satId}">Track in 3D</button>
           <button class="btn-primary btn-compact" type="button" data-sky-sat="${heroPass.satId}">Point at Sky</button>
+          ${heroPass.satId === 'iss' ? '<button class="btn-secondary btn-compact" type="button" data-open-tv="sen-stv1">Live 4K TV</button>' : ''}
         </div>
       </div>
     `;
@@ -1643,6 +1868,7 @@ function renderIntelPassesTab(now) {
         <div class="station-actions">
           <button class="intel-mini-btn" type="button" data-track-sat="${s.sat.id}">Track 3D</button>
           <button class="intel-mini-btn accent" type="button" data-sky-sat="${s.sat.id}">Live Sky</button>
+          ${s.sat.id === 'iss' ? '<button class="intel-mini-btn live-tv-btn" type="button" data-open-tv="sen-stv1">Live TV</button>' : ''}
         </div>
       </div>
     `;
@@ -1707,6 +1933,13 @@ function renderIntelPassesTab(now) {
   });
   intelBody.querySelectorAll('[data-sky-sat]').forEach(btn => {
     btn.addEventListener('click', () => guideToSatelliteInSky(btn.dataset.skySat));
+  });
+  intelBody.querySelectorAll('[data-open-tv]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.liveStreamId = btn.dataset.openTv || 'sen-stv1';
+      state.intelTab = 'tv';
+      renderIntelModal();
+    });
   });
 }
 
@@ -2018,7 +2251,28 @@ function closeIntelModal() {
   intelModal.classList.add('hidden');
   clearInterval(intelTickTimer);
   intelTickTimer = null;
+  // Unmount any live video stream iframe so audio/playback stops immediately on close
+  if (intelBody.querySelector('iframe')) {
+    intelBody.innerHTML = '';
+  }
 }
+
+btnPipSwitch?.addEventListener('click', () => {
+  const curIdx = LIVE_VIDEO_STREAMS.findIndex(s => s.id === state.liveStreamId);
+  const next = LIVE_VIDEO_STREAMS[(curIdx + 1) % LIVE_VIDEO_STREAMS.length];
+  openLiveTvPip(next.id);
+  showToast(`Switched pinned stream to ${next.shortLabel}.`, 2200);
+});
+
+btnPipExpand?.addEventListener('click', () => {
+  const activeId = state.liveStreamId;
+  closeLiveTvPip();
+  state.liveStreamId = activeId;
+  openIntelModal('tv');
+});
+
+btnPipCollapse?.addEventListener('click', toggleLiveTvPipCollapse);
+btnPipClose?.addEventListener('click', closeLiveTvPip);
 
 async function refreshOrbitalFeeds() {
   await Promise.allSettled([
@@ -2028,7 +2282,11 @@ async function refreshOrbitalFeeds() {
   ]);
   refreshSkyData();
   if (!intelModal.classList.contains('hidden')) {
-    renderIntelModal();
+    if (state.intelTab === 'tv') {
+      syncLiveIssTelemetryTick();
+    } else {
+      renderIntelModal();
+    }
   }
 }
 
