@@ -2105,7 +2105,7 @@ body.fs-cinema .guide-banner {
 
 .intel-tabs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
   padding: 9px 12px;
   border-bottom: 1px solid rgba(164, 196, 236, 0.1);
@@ -2113,18 +2113,24 @@ body.fs-cinema .guide-banner {
 }
 
 .intel-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
   border: 1px solid var(--border-hairline);
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-display);
-  font-size: 9.8px;
+  font-size: 9.4px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
-  padding: 7px 4px;
+  padding: 7px 3px;
   border-radius: 10px;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
 }
 
 .intel-tab:hover {
@@ -2139,15 +2145,35 @@ body.fs-cinema .guide-banner {
   color: #ffffff;
 }
 
-@media (max-width: 440px) {
+.tab-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff4433;
+  box-shadow: 0 0 8px rgba(255, 68, 51, 0.9);
+  flex-shrink: 0;
+  animation: liveDotPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes liveDotPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.48; transform: scale(0.84); }
+}
+
+@media (max-width: 480px) {
   .intel-tabs {
     gap: 3px;
     padding: 8px 8px;
   }
   .intel-tab {
-    font-size: 7.8px;
+    font-size: 6.9px;
     padding: 7px 1px;
-    letter-spacing: 0.01em;
+    gap: 2.5px;
+    letter-spacing: 0;
+  }
+  .tab-live-dot {
+    width: 4.5px;
+    height: 4.5px;
   }
 }
 
@@ -3023,6 +3049,29 @@ body.oled-black .lightbox-card {
   color: #ffffff;
 }
 
+.channel-pill-live {
+  border-color: rgba(252, 61, 33, 0.55);
+  background: rgba(252, 61, 33, 0.16);
+  color: #ff9c8c;
+}
+
+.channel-pill-live:hover {
+  border-color: #fc3d21;
+  background: rgba(252, 61, 33, 0.28);
+  color: #ffffff;
+}
+
+.intel-mini-btn.live-tv-btn {
+  border-color: rgba(252, 61, 33, 0.48);
+  color: #ff9c8c;
+}
+
+.intel-mini-btn.live-tv-btn:hover {
+  background: rgba(252, 61, 33, 0.28);
+  border-color: #fc3d21;
+  color: #ffffff;
+}
+
 .live-cam-actions {
   display: flex;
   gap: 8px;
@@ -3241,6 +3290,412 @@ body.oled-black .lightbox-card {
   color: #cbd8ea;
   border-top: 1px solid var(--border-hairline);
 }
+
+/* ============================================================================
+   Live ISS Earth Video Deck (Orbital Radar -> Live TV Tab)
+   ============================================================================ */
+
+.tv-stream-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tv-stream-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hairline);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.tv-stream-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.tv-stream-card.active,
+.tv-stream-card.active:hover {
+  background: linear-gradient(135deg, rgba(11, 61, 145, 0.45), rgba(16, 40, 88, 0.72));
+  border-color: var(--nasa-blue-bright);
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(56, 152, 255, 0.24);
+}
+
+.tv-stream-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tv-stream-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 11.2px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: inherit;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tv-stream-badge {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: #6df5c1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tv-stream-sub {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.tv-stream-card.active .tv-stream-sub {
+  color: #b7d7ff;
+}
+
+.tv-stage-card {
+  border-radius: 16px;
+  background: rgba(6, 12, 24, 0.9);
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.tv-player-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+  overflow: hidden;
+}
+
+.tv-player-wrap iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.tv-iss-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 13px;
+  background: rgba(8, 22, 46, 0.88);
+  border-top: 1px solid rgba(88, 166, 255, 0.22);
+  border-bottom: 1px solid var(--border-hairline);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #cfe4ff;
+}
+
+.tv-iss-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.tv-iss-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #96b8e6;
+}
+
+.tv-iss-sun {
+  color: #6df5c1;
+  font-weight: 600;
+}
+
+.tv-iss-sun.is-night {
+  color: #9fb8de;
+}
+
+.tv-meta {
+  padding: 11px 13px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tv-desc {
+  margin: 0;
+  font-size: 11.8px;
+  line-height: 1.46;
+  color: #cbd8ea;
+}
+
+.tv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tv-actions > * {
+  flex: 1;
+  min-width: 112px;
+  text-align: center;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+@media (min-width: 740px) {
+  .tv-player-wrap {
+    aspect-ratio: auto;
+    height: 300px;
+  }
+  .tv-meta {
+    padding: 10px 14px 12px;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 520px) {
+  .tv-stream-switcher {
+    gap: 6px;
+  }
+  .tv-stream-card {
+    padding: 8px 9px;
+  }
+  .tv-stream-name {
+    font-size: 9.8px;
+  }
+  .tv-stream-badge {
+    display: none;
+  }
+  .tv-stream-sub {
+    font-size: 8.8px;
+  }
+  .tv-iss-bar {
+    padding: 7px 10px;
+    font-size: 9.4px;
+  }
+  .tv-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .tv-actions > :first-child {
+    grid-column: 1 / -1;
+  }
+  .tv-actions > * {
+    min-width: 0;
+    font-size: 10px;
+    padding: 9px 8px;
+  }
+}
+
+/* ============================================================================
+   Floating Dockable Live ISS Video Mini-Player (#live-tv-pip)
+   ============================================================================ */
+
+.live-tv-pip {
+  position: fixed;
+  right: 74px;
+  bottom: calc(18px + var(--safe-bottom));
+  z-index: 26;
+  width: 336px;
+  border-radius: 14px;
+  background: rgba(6, 13, 27, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-blue);
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.72), 0 0 24px rgba(56, 152, 255, 0.16);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.live-tv-pip.hidden {
+  display: none;
+}
+
+body.fs-cinema .live-tv-pip {
+  display: none;
+}
+
+@media (min-width: 860px) {
+  body.dossier-open .live-tv-pip {
+    right: 360px;
+  }
+}
+
+.pip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px 7px 11px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: rgba(10, 22, 46, 0.85);
+}
+
+.pip-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pip-title {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pip-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pip-chip-btn {
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(88, 166, 255, 0.4);
+  background: rgba(11, 61, 145, 0.45);
+  color: #cfe6ff;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.pip-chip-btn:hover {
+  background: var(--nasa-blue);
+  color: #ffffff;
+}
+
+.pip-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(14, 24, 44, 0.72);
+  color: #d6e6ff;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pip-icon-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  color: #ffffff;
+}
+
+.pip-frame-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+}
+
+.pip-frame-wrap iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.live-tv-pip.is-collapsed .pip-frame-wrap {
+  display: none;
+}
+
+.pip-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #9ec2ef;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.pip-iss-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pip-source-link {
+  color: #6df5c1;
+  text-decoration: none;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.pip-source-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .live-tv-pip {
+    left: 10px;
+    right: 58px;
+    bottom: calc(138px + var(--safe-bottom));
+    width: auto;
+    max-width: 320px;
+  }
+  body.mode-sky .live-tv-pip {
+    right: 10px;
+    bottom: calc(82px + var(--safe-bottom));
+    max-width: 340px;
+  }
+}
+
 
 
 

@@ -508,3 +508,42 @@ export const IMAGERY_WORLDS = [
   { id: 'uranus', label: 'Uranus', live: false, color: '#7de0f0' },
   { id: 'neptune', label: 'Neptune', live: false, color: '#4d7eff' }
 ];
+
+/**
+ * Verified 24/7 Live ISS Video Streams of Earth from Space:
+ * - Sen SpaceTV-1 (sen.com/live): 4K UHD multi-camera payload on ESA's Columbus module,
+ *   embedded via Sen's official auto-updating YouTube channel live stream (same player used on sen.com/live).
+ * - afarTV NASA ISS HD (tj4knR4r1UU): Live NASA External HD ISS camera feed with real-time
+ *   ground track, lightning radar, cloud map, and SDO solar fallback during LOS/night passes.
+ */
+export const LIVE_VIDEO_STREAMS = [
+  {
+    id: 'sen-stv1',
+    shortLabel: 'Sen 4K ISS',
+    kicker: 'SEN · SPACETV-1 4K UHD',
+    title: 'Earth Live in 4K from the ISS · Sen SpaceTV-1',
+    badge: 'LIVE · 4K ISS',
+    sourceLabel: 'Open sen.com/live ↗',
+    sourceUrl: 'https://www.sen.com/live',
+    credit: 'Sen SpaceTV-1 · ESA Columbus Module (ISS)',
+    desc: 'Three external 4K cameras aboard the International Space Station streaming Earth’s horizon, nadir ground views, and Harmony docking port. A dark frame means the ISS is crossing Earth’s night side (about one-third of each 90-minute orbit).',
+    embedUrl: 'https://www.youtube-nocookie.com/embed/live_stream?channel=UCkvW_7kp9LJrztmgA4q4bJQ&rel=0&playsinline=1&modestbranding=1',
+    pipEmbedUrl: 'https://www.youtube-nocookie.com/embed/live_stream?channel=UCkvW_7kp9LJrztmgA4q4bJQ&rel=0&playsinline=1&modestbranding=1',
+    posterUrl: 'https://i.ytimg.com/vi/fO9e9jnhYK8/hqdefault.jpg'
+  },
+  {
+    id: 'afartv-nasa-iss',
+    shortLabel: 'NASA ISS HD',
+    kicker: 'NASA EXTERNAL HD · AFARTV',
+    title: '24/7 NASA Live Stream of Earth from Space (ISS)',
+    badge: 'LIVE · HD + MAP',
+    sourceLabel: 'Open on YouTube ↗',
+    sourceUrl: 'https://www.youtube.com/watch?v=tj4knR4r1UU',
+    credit: 'NASA External HD ISS Cameras via afarTV',
+    desc: 'Continuous NASA External HD feed from 420 km altitude paired with a live orbital ground track, real-time lightning strike map, cloud cover radar, secondary ISS camera, and NASA SDO solar view during orbital signal handoffs.',
+    embedUrl: 'https://www.youtube-nocookie.com/embed/tj4knR4r1UU?rel=0&playsinline=1&modestbranding=1',
+    pipEmbedUrl: 'https://www.youtube-nocookie.com/embed/tj4knR4r1UU?rel=0&playsinline=1&modestbranding=1',
+    posterUrl: 'https://i.ytimg.com/vi/tj4knR4r1UU/hqdefault.jpg'
+  }
+];
+
