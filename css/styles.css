@@ -3297,7 +3297,7 @@ body.oled-black .lightbox-card {
 
 .tv-stream-switcher {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -3306,7 +3306,7 @@ body.oled-black .lightbox-card {
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
-  padding: 9px 11px;
+  padding: 9px 10px;
   border-radius: 12px;
   border: 1px solid var(--border-hairline);
   background: var(--surface-subtle);
@@ -3336,17 +3336,17 @@ body.oled-black .lightbox-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
 }
 
 .tv-stream-name {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-family: var(--font-display);
-  font-size: 11.2px;
+  font-size: 10.6px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   color: inherit;
   min-width: 0;
@@ -3357,9 +3357,9 @@ body.oled-black .lightbox-card {
 
 .tv-stream-badge {
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: #6df5c1;
   white-space: nowrap;
   flex-shrink: 0;
@@ -3367,7 +3367,7 @@ body.oled-black .lightbox-card {
 
 .tv-stream-sub {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3478,7 +3478,7 @@ body.oled-black .lightbox-card {
 @media (min-width: 740px) {
   .tv-player-wrap {
     aspect-ratio: auto;
-    height: 362px;
+    height: 300px;
   }
   .tv-meta {
     padding: 10px 14px 12px;
@@ -3488,19 +3488,22 @@ body.oled-black .lightbox-card {
 
 @media (max-width: 520px) {
   .tv-stream-switcher {
-    gap: 6px;
+    gap: 5px;
   }
   .tv-stream-card {
-    padding: 8px 9px;
+    padding: 7px 6px;
+    border-radius: 10px;
   }
   .tv-stream-name {
-    font-size: 9.8px;
+    font-size: 8.1px;
+    gap: 3.5px;
+    letter-spacing: 0;
   }
   .tv-stream-badge {
     display: none;
   }
   .tv-stream-sub {
-    font-size: 8.8px;
+    font-size: 7.5px;
   }
   .tv-iss-bar {
     padding: 7px 10px;

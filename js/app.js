@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.10';
-const APP_BUILD_DESC = 'Sen 4K ISS Live & Orbital Radar';
+const APP_VERSION = 'v1.11';
+const APP_BUILD_DESC = 'Official NASA & Sen 4K ISS Live';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -130,6 +130,7 @@ const pipTitle = document.getElementById('pip-title');
 const pipFrameWrap = document.getElementById('pip-frame-wrap');
 const pipIssStatus = document.getElementById('pip-iss-status');
 const pipSourceLink = document.getElementById('pip-source-link');
+const btnPipSwitch = document.getElementById('btn-pip-switch');
 const btnPipExpand = document.getElementById('btn-pip-expand');
 const btnPipCollapse = document.getElementById('btn-pip-collapse');
 const btnPipClose = document.getElementById('btn-pip-close');
@@ -700,9 +701,9 @@ function renderSatelliteDossier(satId) {
       sdLivePhoto.innerHTML = `
         <img class="sd-live-photo-thumb" src="${leadStream.posterUrl}" alt="Live 4K Earth from ISS" decoding="sync">
         <div class="sd-live-photo-info">
-          <span class="sd-live-photo-kicker">LIVE 4K STREAM · SEN SPACETV-1</span>
+          <span class="sd-live-photo-kicker">LIVE 4K &amp; HD · SEN + OFFICIAL NASA</span>
           <span class="sd-live-photo-title">Watch Earth Live from the ISS</span>
-          <span class="sd-live-photo-cta">Tap for Sen 4K Live TV (sen.com/live) →</span>
+          <span class="sd-live-photo-cta">Tap for Sen 4K &amp; Official NASA Live TV →</span>
         </div>
       `;
       bindSafeImgFallback(sdLivePhoto.querySelector('img'), { fallback: './textures/earth.jpg' });
@@ -1508,7 +1509,7 @@ function openLiveTvPip(streamId = state.liveStreamId) {
   if (pipTitle) pipTitle.textContent = stream.shortLabel.toUpperCase();
   if (pipSourceLink) {
     pipSourceLink.href = stream.sourceUrl;
-    pipSourceLink.textContent = stream.id === 'sen-stv1' ? 'sen.com/live ↗' : 'YouTube ↗';
+    pipSourceLink.textContent = stream.pipSourceLabel || 'Open ↗';
   }
   if (pipFrameWrap) {
     pipFrameWrap.innerHTML = buildStreamIframeHtml(stream, { pip: true });
@@ -1616,8 +1617,8 @@ function renderIntelTvTab(now) {
   intelBody.innerHTML = `
     <div>
       <div class="intel-section-head" style="margin-bottom:${switcherHtml ? '7px' : '0'}">
-        <span class="intel-section-title">${active.kicker} · 24/7 Earth From Orbit</span>
-        <span class="intel-pill is-live">${active.badge}</span>
+        <span class="intel-section-title">24/7 Official ISS Earth Video</span>
+        <span class="intel-pill is-live">SEN · OFFICIAL NASA</span>
       </div>
       ${switcherHtml}
     </div>
@@ -2255,6 +2256,13 @@ function closeIntelModal() {
     intelBody.innerHTML = '';
   }
 }
+
+btnPipSwitch?.addEventListener('click', () => {
+  const curIdx = LIVE_VIDEO_STREAMS.findIndex(s => s.id === state.liveStreamId);
+  const next = LIVE_VIDEO_STREAMS[(curIdx + 1) % LIVE_VIDEO_STREAMS.length];
+  openLiveTvPip(next.id);
+  showToast(`Switched pinned stream to ${next.shortLabel}.`, 2200);
+});
 
 btnPipExpand?.addEventListener('click', () => {
   const activeId = state.liveStreamId;
