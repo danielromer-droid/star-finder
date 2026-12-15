@@ -3363,7 +3363,7 @@ body.oled-black .lightbox-card {
 
 .tv-stream-switcher {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -3554,22 +3554,22 @@ body.oled-black .lightbox-card {
 
 @media (max-width: 520px) {
   .tv-stream-switcher {
-    gap: 5px;
+    gap: 6px;
   }
   .tv-stream-card {
-    padding: 7px 6px;
+    padding: 8px 10px;
     border-radius: 10px;
   }
   .tv-stream-name {
-    font-size: 8.1px;
-    gap: 3.5px;
-    letter-spacing: 0;
+    font-size: 9.6px;
+    gap: 5px;
+    letter-spacing: 0.02em;
   }
   .tv-stream-badge {
     display: none;
   }
   .tv-stream-sub {
-    font-size: 7.5px;
+    font-size: 8.4px;
   }
   .tv-iss-bar {
     padding: 7px 10px;
