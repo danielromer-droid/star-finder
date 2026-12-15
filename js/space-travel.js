@@ -332,7 +332,7 @@ export class SpaceTravelEngine {
       landmarks: true
     };
     this.oledBlack = false;
-    this._orbitTrackCache = { ts: 0, tracks: new Map() };
+    this._orbitTrackCache = { ts: 0, tleVersion: -1, tracks: new Map() };
     this.lastFrameMs = 0;
 
     // Hit-test cache updated each frame
@@ -660,6 +660,7 @@ export class SpaceTravelEngine {
   setOrbitalIntel(intel) {
     this.orbitalIntel = intel;
     this._orbitTrackCache.ts = 0;
+    this._orbitTrackCache.tleVersion = -1;
   }
 
   /** Sync live observer GPS location, real-time subsolar terminator, Moon phase, and heliocentric planetary longitudes */
@@ -914,13 +915,15 @@ export class SpaceTravelEngine {
 
     // 1. Space Stations & Observatories (ISS, Tiangong, Hubble) with 3D inclined orbital tracks
     if (this.layers.stations) {
-      // Refresh orbital track polyline cache every 12 seconds
-      if (Date.now() - this._orbitTrackCache.ts > 12000 || !this.liveRealTime) {
+      // Refresh orbital track polyline cache every 12 seconds or immediately when live TLEs update
+      const tleVer = this.orbitalIntel.tleVersion || 0;
+      if (Date.now() - this._orbitTrackCache.ts > 12000 || this._orbitTrackCache.tleVersion !== tleVer || !this.liveRealTime) {
         this._orbitTrackCache.tracks.clear();
         for (const sat of this.orbitalIntel.stations) {
           this._orbitTrackCache.tracks.set(sat.id, computeSatelliteOrbitTrack(sat, now, 128));
         }
         this._orbitTrackCache.ts = Date.now();
+        this._orbitTrackCache.tleVersion = tleVer;
       }
 
       for (const sat of this.orbitalIntel.stations) {

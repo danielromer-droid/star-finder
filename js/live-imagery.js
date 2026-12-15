@@ -1,8 +1,12 @@
 /**
  * Star Finder — Live Daily Space Imagery Engine
- * Real-time & daily official space photography from NASA, NOAA, and ESA — 100% free, zero API keys:
+ * Real-time & daily official space photography from NASA, NOAA, EUMETSAT, JMA & ESA — 100% free, zero API keys:
  * - Sun: Real-time NASA SDO (AIA 171/304/193/131 Å, HMI Sunspots & Magnetogram) + SOHO LASCO C3 CMEs (~15 min cadence)
- * - Earth: Real-time NOAA GOES-19 & GOES-18 Full Disk GeoColor (~10 min) + daily NASA DSCOVR EPIC from 1.5M km (L1)
+ * - Earth (Full 360° Coverage):
+ *   · Europe & Africa: Real-time EUMETSAT Meteosat-12 (MTG-I1 · 0°) GeoColor Full Disk + Europe Close-Up (~10 min)
+ *   · East Asia & Australia: Real-time JMA / NICT Himawari-9 (140.7°E) True-Color Full Disk (~10 min)
+ *   · India & Middle East: Real-time EUMETSAT Meteosat-9 (IODC · 45.5°E) Enhanced Natural Color (~15 min)
+ *   · Americas & Pacific: Real-time NOAA GOES-19 & GOES-18 Full Disk GeoColor (~10 min) + daily NASA DSCOVR EPIC (L1)
  * - Moon: Hourly NASA SVS "Dial-a-Moon" LRO render matching tonight's exact phase & libration
  * - Mars: Latest daily raw photographs from NASA JPL Perseverance Rover (Mastcam-Z, Navcam, SuperCam, SHERLOC)
  * - Aurora: Real-time NOAA SWPC Ovation Northern & Southern Hemisphere Aurora Oval maps (~30 min)
@@ -11,6 +15,20 @@
 
 function getCacheBucket(minutes = 15) {
   return Math.floor(Date.now() / (minutes * 60 * 1000));
+}
+
+/** Build a live JMA / NICT Himawari-9 True-Color full-disk URL (10-min UTC cadence, zero CORS fetch) */
+function buildHimawariUrl(date = new Date(), lagMinutes = 30) {
+  const t = new Date(date.getTime() - lagMinutes * 60 * 1000);
+  const yyyy = t.getUTCFullYear();
+  const mm = String(t.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(t.getUTCDate()).padStart(2, '0');
+  const hh = String(t.getUTCHours()).padStart(2, '0');
+  const min10 = String(Math.floor(t.getUTCMinutes() / 10) * 10).padStart(2, '0');
+  return {
+    url: `https://himawari8-dl.nict.go.jp/himawari8/img/D531106/1d/550/${yyyy}/${mm}/${dd}/${hh}${min10}00_0_0.png`,
+    utcStamp: `${yyyy}-${mm}-${dd} ${hh}:${min10} UTC`
+  };
 }
 
 export const SUN_LIVE_CHANNELS = [
@@ -344,7 +362,7 @@ export class LiveImageryManager {
 
       this.epicItems = [latest].map(item => ({
         id: `epic-${item.identifier}`,
-        shortLabel: 'DSCOVR 1.5M km',
+        shortLabel: 'DSCOVR L1',
         title: 'Earth from Deep Space · NASA DSCOVR EPIC',
         badge: `DAILY · ${yyyy}-${mm}-${dd}`,
         credit: `NASA EPIC / NOAA DSCOVR (L1 · 1.5M km) · ${dStr} UTC`,
@@ -426,31 +444,77 @@ export class LiveImageryManager {
     }
 
     if (worldId === 'earth') {
-      const liveGoes = [
+      const himawariPrimary = buildHimawariUrl(now, 30);
+      const himawariBackup = buildHimawariUrl(now, 60);
+      const liveEarthSats = [
+        {
+          id: 'mtg12-europe-africa',
+          shortLabel: 'Europe & Africa',
+          title: 'Live Earth · EUMETSAT Meteosat-12 (Europe & Africa)',
+          badge: 'LIVE · ~10 MIN',
+          credit: 'EUMETSAT Meteosat-12 (MTG-I1 · 0°) GeoColor Full Disk',
+          desc: 'Real-time European geostationary GeoColor view centered at 0° longitude—live cloud systems over Europe, Africa, and the Atlantic with city lights on the night side.',
+          url: `https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_geocolour&bbox=-5800000,-5800000,5800000,5800000&width=900&height=900&srs=AUTO:97004,9001,0,0&styles=&format=image/jpeg&bgcolor=0x000000&_t=${bust10}`,
+          fallback: './textures/earth.jpg',
+          offlineFallback: './textures/earth.jpg'
+        },
+        {
+          id: 'mtg12-europe-zoom',
+          shortLabel: 'Europe Zoom',
+          title: 'Live Europe · EUMETSAT Meteosat-12 Regional View',
+          badge: 'LIVE · ~10 MIN',
+          credit: 'EUMETSAT Meteosat-12 (MTG-I1) · GeoColor + Coastlines',
+          desc: 'High-detail close-up of Europe and the Mediterranean showing live weather fronts, daytime cloud cover, and nighttime city lights from 35,786 km altitude.',
+          url: `https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_geocolour,backgrounds:ne_10m_coastline,backgrounds:ne_boundary_lines_land&bbox=-2500000,3050000,3750000,5450000&width=1000&height=560&srs=AUTO:97004,9001,0,0&styles=&format=image/jpeg&bgcolor=0x000000&_t=${bust10}`,
+          fallback: './textures/earth.jpg',
+          offlineFallback: './textures/earth.jpg'
+        },
+        {
+          id: 'himawari9-east-asia',
+          shortLabel: 'East Asia',
+          title: 'Live Asia & Australia · JMA Himawari-9 Full Disk',
+          badge: 'LIVE · ~10 MIN',
+          credit: `JMA / NICT Himawari-9 (140.7°E) True Color · ${himawariPrimary.utcStamp}`,
+          desc: 'Real-time true-color full disk from Japan’s Himawari-9 geostationary satellite covering East Asia, China, Japan, Southeast Asia, Australia, and the Western Pacific.',
+          url: himawariPrimary.url,
+          fallback: himawariBackup.url,
+          offlineFallback: './textures/earth.jpg'
+        },
+        {
+          id: 'meteosat9-india-mideast',
+          shortLabel: 'India & Mid-East',
+          title: 'Live India & Middle East · EUMETSAT Meteosat-9 (IODC)',
+          badge: 'LIVE · ~15 MIN',
+          credit: 'EUMETSAT Meteosat-9 (45.5°E) Enhanced Natural Color',
+          desc: 'Live geostationary Indian Ocean view capturing India, Central & West Asia, the Arabian Peninsula, East Africa, and the Indian Ocean.',
+          url: `https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=msg_iodc:rgb_naturalenhncd&bbox=-5800000,-5800000,5800000,5800000&width=900&height=900&srs=AUTO:97004,9001,45.5,0&styles=&format=image/jpeg&bgcolor=0x000000&_t=${bust10}`,
+          fallback: './textures/earth.jpg',
+          offlineFallback: './textures/earth.jpg'
+        },
         {
           id: 'goes19-east',
-          shortLabel: 'GOES-19 Live',
-          title: 'Live Earth · NOAA GOES-19 Full Disk (Atlantic)',
+          shortLabel: 'Americas',
+          title: 'Live Americas · NOAA GOES-19 Full Disk (Atlantic)',
           badge: 'LIVE · ~10 MIN',
-          credit: 'NOAA / NESDIS GOES-19 GeoColor Full Disk',
-          desc: 'True-color daytime clouds and infrared nighttime city-light view of Earth updated every 10 minutes from geostationary orbit (35,786 km).',
+          credit: 'NOAA / NESDIS GOES-19 (75.2°W) GeoColor Full Disk',
+          desc: 'True-color daytime clouds and infrared nighttime city-light view spanning North & South America and the Atlantic Ocean—updated every 10 minutes.',
           url: `https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/678x678.jpg?t=${bust10}`,
           fallback: './textures/earth.jpg',
           offlineFallback: './textures/earth.jpg'
         },
         {
           id: 'goes18-west',
-          shortLabel: 'GOES-18 Pacific',
-          title: 'Live Earth · NOAA GOES-18 Full Disk (Pacific)',
+          shortLabel: 'Pacific',
+          title: 'Live Pacific · NOAA GOES-18 Full Disk (West)',
           badge: 'LIVE · ~10 MIN',
-          credit: 'NOAA / NESDIS GOES-18 GeoColor Full Disk',
-          desc: 'Live geostationary GeoColor view spanning the Pacific Ocean, Americas, and Oceania—refreshed every 10 minutes.',
+          credit: 'NOAA / NESDIS GOES-18 (137.2°W) GeoColor Full Disk',
+          desc: 'Live geostationary GeoColor view spanning the Pacific Ocean, western Americas, Hawaii, and Oceania—refreshed every 10 minutes.',
           url: `https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/678x678.jpg?t=${bust10}`,
           fallback: './textures/earth.jpg',
           offlineFallback: './textures/earth.jpg'
         }
       ];
-      return [...this.epicItems, ...liveGoes];
+      return [...liveEarthSats, ...this.epicItems];
     }
 
     if (worldId === 'moon') {

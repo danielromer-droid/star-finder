@@ -1,4 +1,4 @@
-const CACHE_NAME = 'star-finder-v11';
+const CACHE_NAME = 'star-finder-v12';
 
 const CORE_ASSETS = [
   './',
@@ -54,7 +54,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
-  // Let live third-party space feeds (NASA SDO, SOHO, EPIC, Mars, NOAA SWPC, CelesTrak) hit network directly
+  // Let live third-party space feeds (NASA, EUMETSAT, JMA/NICT, NOAA, WhereTheISS, TLE/CelesTrak) hit network directly
   if (reqUrl.origin !== self.location.origin) return;
 
   event.respondWith(
