@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.12';
-const APP_BUILD_DESC = 'Live Global Earth Satellites & Exact ISS Orbit';
+const APP_VERSION = 'v1.13';
+const APP_BUILD_DESC = 'Live Earth Satellite Timestamps';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -140,6 +140,7 @@ const lbBadge = document.getElementById('lb-badge');
 const lbTitle = document.getElementById('lb-title');
 const lbCredit = document.getElementById('lb-credit');
 const lbImg = document.getElementById('lb-img');
+const lbTimestamp = document.getElementById('lb-timestamp');
 const lbDesc = document.getElementById('lb-desc');
 
 const settingsModal = document.getElementById('settings-modal');
@@ -254,6 +255,15 @@ function openPhotoLightbox(item) {
   lbTitle.textContent = item.title || '';
   lbCredit.textContent = item.credit || '';
   lbDesc.textContent = item.desc || '';
+  if (lbTimestamp) {
+    if (item.capturedAt) {
+      lbTimestamp.innerHTML = `<span class="cam-ts-dot" aria-hidden="true"></span>${item.capturedAt}`;
+      lbTimestamp.classList.remove('hidden');
+    } else {
+      lbTimestamp.innerHTML = '';
+      lbTimestamp.classList.add('hidden');
+    }
+  }
   lbImg.alt = item.title || 'Space photograph';
   bindSafeImgFallback(lbImg, item);
   lbImg.src = item.url;
@@ -1564,7 +1574,7 @@ function updatePassCountdownTick() {
 function renderIntelModal() {
   const now = new Date();
   const shortLoc = state.location.label.replace(/\s*\(Default\)/i, '');
-  const feedTag = orbitalIntel.liveTleLoaded || orbitalIntel.spaceWeather.live || liveImagery.marsLoaded || liveImagery.epicLoaded
+  const feedTag = orbitalIntel.liveTleLoaded || orbitalIntel.spaceWeather.live || liveImagery.satTimesLoaded || liveImagery.marsLoaded || liveImagery.epicLoaded
     ? 'Live Space Feeds'
     : 'Offline Ephemeris';
   intelLocationSub.textContent = `${shortLoc} · ${formatCoords(state.location.lat, state.location.lon)} · ${feedTag}`;
@@ -1739,6 +1749,7 @@ function renderIntelPhotosTab(now) {
         <button id="btn-cam-prev" class="cam-nav-btn cam-nav-prev" type="button" aria-label="Previous world" title="Previous world (←)">&#8249;</button>
         <button id="btn-live-cam-zoom" class="live-cam-stage" type="button" aria-label="Open full-screen view of ${active.title}">
           <img id="live-cam-img" src="${active.url}" alt="${active.title}" decoding="sync">
+          ${active.capturedAt ? `<span id="live-cam-timestamp" class="live-cam-timestamp"><span class="cam-ts-dot" aria-hidden="true"></span>${active.capturedAt}</span>` : ''}
           <span class="live-cam-zoom-hint">Tap to Zoom</span>
         </button>
         <button id="btn-cam-next" class="cam-nav-btn cam-nav-next" type="button" aria-label="Next world" title="Next world (→)">&#8250;</button>
@@ -2292,7 +2303,13 @@ async function refreshOrbitalFeeds() {
       if (updated) syncOpenViews();
     }),
     orbitalIntel.refreshSpaceWeather(),
-    liveImagery.refreshLiveFeeds()
+    liveImagery.refreshLiveFeeds({
+      onTimestampsReady: () => {
+        if (!intelModal.classList.contains('hidden') && state.intelTab === 'photos') {
+          renderIntelModal();
+        }
+      }
+    })
   ]);
   syncOpenViews();
 }

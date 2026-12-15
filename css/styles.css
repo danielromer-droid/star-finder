@@ -2964,6 +2964,39 @@ body.oled-black .lightbox-card {
   right: 8px;
 }
 
+.live-cam-timestamp {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 118px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(4, 9, 20, 0.84);
+  border: 1px solid rgba(56, 232, 168, 0.36);
+  color: #e6f6ff;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.cam-ts-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: #38e8a8;
+  box-shadow: 0 0 6px #38e8a8;
+  flex-shrink: 0;
+}
+
 .live-cam-zoom-hint {
   position: absolute;
   right: 10px;
@@ -2979,6 +3012,25 @@ body.oled-black .lightbox-card {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   pointer-events: none;
+}
+
+@media (max-width: 520px) {
+  .live-cam-timestamp {
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 98px);
+    padding: 3.5px 7.5px;
+    gap: 5px;
+    font-size: 8.4px;
+    letter-spacing: 0.01em;
+  }
+  .live-cam-zoom-hint {
+    right: 8px;
+    bottom: 8px;
+    padding: 3.5px 7.5px;
+    font-size: 8.4px;
+    letter-spacing: 0.03em;
+  }
 }
 
 .live-cam-meta {
@@ -3266,6 +3318,7 @@ body.oled-black .lightbox-card {
 }
 
 .lightbox-img-wrap {
+  position: relative;
   background: #000000;
   flex: 1;
   min-height: 220px;
@@ -3273,6 +3326,10 @@ body.oled-black .lightbox-card {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+}
+
+.lightbox-img-wrap .live-cam-timestamp {
+  max-width: calc(100% - 20px);
 }
 
 .lightbox-img-wrap img {
