@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.14';
-const APP_BUILD_DESC = 'Latest Planetary Photos & Capture Dates';
+const APP_VERSION = 'v1.15';
+const APP_BUILD_DESC = 'Official NASA Live ISS Feeds';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -67,7 +67,7 @@ const state = {
   spaceSelected: null,
   spaceSelectedSatId: null,
   intelTab: 'passes',
-  liveStreamId: 'sen-stv1',
+  liveStreamId: 'nasa-iss-hd',
   pipOpen: false,
   pipCollapsed: false,
   imageryWorld: 'sun',
@@ -712,11 +712,11 @@ function renderSatelliteDossier(satId) {
     if (sdLivePhoto.dataset.photoKey !== key) {
       sdLivePhoto.dataset.photoKey = key;
       sdLivePhoto.innerHTML = `
-        <img class="sd-live-photo-thumb" src="${leadStream.posterUrl}" alt="Live 4K Earth from ISS" decoding="sync">
+        <img class="sd-live-photo-thumb" src="${leadStream.posterUrl}" alt="Official NASA Live HD Earth from ISS" decoding="sync">
         <div class="sd-live-photo-info">
-          <span class="sd-live-photo-kicker">LIVE 4K &amp; HD · SEN + OFFICIAL NASA</span>
+          <span class="sd-live-photo-kicker">OFFICIAL @NASA · LIVE HD</span>
           <span class="sd-live-photo-title">Watch Earth Live from the ISS</span>
-          <span class="sd-live-photo-cta">Tap for Sen 4K &amp; Official NASA Live TV →</span>
+          <span class="sd-live-photo-cta">Tap for Official NASA Live ISS TV →</span>
         </div>
       `;
       bindSafeImgFallback(sdLivePhoto.querySelector('img'), { fallback: './textures/earth.jpg' });
@@ -1630,8 +1630,8 @@ function renderIntelTvTab(now) {
   intelBody.innerHTML = `
     <div>
       <div class="intel-section-head" style="margin-bottom:${switcherHtml ? '7px' : '0'}">
-        <span class="intel-section-title">24/7 Official ISS Earth Video</span>
-        <span class="intel-pill is-live">SEN · OFFICIAL NASA</span>
+        <span class="intel-section-title">24/7 Official NASA ISS Video</span>
+        <span class="intel-pill is-live">OFFICIAL NASA</span>
       </div>
       ${switcherHtml}
     </div>
@@ -1849,7 +1849,7 @@ function renderIntelPassesTab(now) {
         <div class="pass-hero-actions">
           <button class="btn-nasa-red btn-compact" type="button" data-track-sat="${heroPass.satId}">Track in 3D</button>
           <button class="btn-primary btn-compact" type="button" data-sky-sat="${heroPass.satId}">Point at Sky</button>
-          ${heroPass.satId === 'iss' ? '<button class="btn-secondary btn-compact" type="button" data-open-tv="sen-stv1">Live 4K TV</button>' : ''}
+          ${heroPass.satId === 'iss' ? '<button class="btn-secondary btn-compact" type="button" data-open-tv="nasa-iss-hd">Live NASA TV</button>' : ''}
         </div>
       </div>
     `;
@@ -1882,7 +1882,7 @@ function renderIntelPassesTab(now) {
         <div class="station-actions">
           <button class="intel-mini-btn" type="button" data-track-sat="${s.sat.id}">Track 3D</button>
           <button class="intel-mini-btn accent" type="button" data-sky-sat="${s.sat.id}">Live Sky</button>
-          ${s.sat.id === 'iss' ? '<button class="intel-mini-btn live-tv-btn" type="button" data-open-tv="sen-stv1">Live TV</button>' : ''}
+          ${s.sat.id === 'iss' ? '<button class="intel-mini-btn live-tv-btn" type="button" data-open-tv="nasa-iss-hd">Live TV</button>' : ''}
         </div>
       </div>
     `;
@@ -1950,7 +1950,7 @@ function renderIntelPassesTab(now) {
   });
   intelBody.querySelectorAll('[data-open-tv]').forEach(btn => {
     btn.addEventListener('click', () => {
-      state.liveStreamId = btn.dataset.openTv || 'sen-stv1';
+      state.liveStreamId = btn.dataset.openTv || 'nasa-iss-hd';
       state.intelTab = 'tv';
       renderIntelModal();
     });
