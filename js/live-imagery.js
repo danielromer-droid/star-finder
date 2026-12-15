@@ -17,17 +17,47 @@ function getCacheBucket(minutes = 15) {
   return Math.floor(Date.now() / (minutes * 60 * 1000));
 }
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Format a capture Date into compact local + UTC strings for on-photo HUD & credit line */
+function formatCaptureTimestamp(date, { approx = false } = {}) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
+  const pfx = approx ? '~' : '';
+  const pad2 = n => String(n).padStart(2, '0');
+  const localDay = `${pad2(date.getDate())} ${SHORT_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+  const localHM = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+  const utcDay = `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
+  const utcHM = `${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())} UTC`;
+  const isUtcZone = date.getTimezoneOffset() === 0;
+  return {
+    overlay: isUtcZone
+      ? `${pfx}${localDay} · ${utcHM}`
+      : `${pfx}${localDay} · ${localHM} (${utcHM})`,
+    credit: isUtcZone
+      ? `${pfx}${utcDay} ${utcHM}`
+      : `${pfx}${utcDay} ${utcHM} · ${localHM} local`
+  };
+}
+
+/** Floor (now - lagMinutes) down to the nearest UTC cadence slot (used before live XML/HEAD arrives or offline) */
+function floorUtcSlot(date = new Date(), lagMinutes = 20, stepMinutes = 10) {
+  const shiftedMs = date.getTime() - lagMinutes * 60 * 1000;
+  const stepMs = stepMinutes * 60 * 1000;
+  return new Date(Math.floor(shiftedMs / stepMs) * stepMs);
+}
+
 /** Build a live JMA / NICT Himawari-9 True-Color full-disk URL (10-min UTC cadence, zero CORS fetch) */
 function buildHimawariUrl(date = new Date(), lagMinutes = 30) {
-  const t = new Date(date.getTime() - lagMinutes * 60 * 1000);
-  const yyyy = t.getUTCFullYear();
-  const mm = String(t.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(t.getUTCDate()).padStart(2, '0');
-  const hh = String(t.getUTCHours()).padStart(2, '0');
-  const min10 = String(Math.floor(t.getUTCMinutes() / 10) * 10).padStart(2, '0');
+  const slot = floorUtcSlot(date, lagMinutes, 10);
+  const yyyy = slot.getUTCFullYear();
+  const mm = String(slot.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(slot.getUTCDate()).padStart(2, '0');
+  const hh = String(slot.getUTCHours()).padStart(2, '0');
+  const min10 = String(slot.getUTCMinutes()).padStart(2, '0');
   return {
     url: `https://himawari8-dl.nict.go.jp/himawari8/img/D531106/1d/550/${yyyy}/${mm}/${dd}/${hh}${min10}00_0_0.png`,
-    utcStamp: `${yyyy}-${mm}-${dd} ${hh}:${min10} UTC`
+    date: slot,
+    stamp: formatCaptureTimestamp(slot)
   };
 }
 
@@ -275,7 +305,8 @@ export function getLiveMoonEntry(date = new Date(), moonSky = null) {
   const jan1Ms = Date.UTC(year, 0, 1, 0, 0, 0);
   const hourIdx = Math.max(1, Math.min(8760, Math.floor((date.getTime() - jan1Ms) / 3600000) + 1));
   const padded = String(hourIdx).padStart(4, '0');
-  const utcLabel = date.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  const hourDate = new Date(jan1Ms + (hourIdx - 1) * 3600000);
+  const stamp = formatCaptureTimestamp(hourDate);
   const phaseLabel = moonSky?.phaseName ? `${moonSky.illumination}% ${moonSky.phaseName}` : 'Live Phase';
 
   // NASA SVS 2026 Dial-a-Moon LRO hourly gallery (gracefully falls back to NASA Galileo PIA00405 after 2026 or offline)
@@ -289,7 +320,8 @@ export function getLiveMoonEntry(date = new Date(), moonSky = null) {
       shortLabel: 'Live Phase',
       title: `The Moon Right Now · ${phaseLabel}`,
       badge: year === 2026 ? 'LIVE · HOURLY LRO' : 'NASA LRO / GALILEO',
-      credit: `NASA Goddard SVS / LRO · ${utcLabel}`,
+      credit: `NASA Goddard SVS / LRO · ${stamp?.credit || ''}`,
+      capturedAt: stamp?.overlay || '',
       desc: 'Real-time hourly NASA Lunar Reconnaissance Orbiter elevation & albedo view matching tonight’s exact illumination phase, terminator shadow, and libration.',
       url: svsUrl,
       fallback: 'https://images-assets.nasa.gov/image/PIA00405/PIA00405~medium.jpg',
@@ -326,19 +358,92 @@ export class LiveImageryManager {
   constructor() {
     this.epicItems = [];
     this.marsItems = [];
+    this.satTimestamps = {
+      mtg12: null,  // { iso, date } from EUMETSAT mtg_fd:rgb_geocolour WMS GetCapabilities
+      iodc: null,   // { iso, date } from EUMETSAT msg_iodc:rgb_naturalenhncd WMS GetCapabilities
+      goes19: null, // { date } from NOAA GOES-19 HEAD Last-Modified
+      goes18: null  // { date } from NOAA GOES-18 HEAD Last-Modified
+    };
     this.epicLoaded = false;
     this.marsLoaded = false;
+    this.satTimesLoaded = false;
     this.lastFetchMs = 0;
   }
 
-  /** Fetch live NASA DSCOVR EPIC daily Earth photos + NASA JPL Perseverance daily Mars photos */
-  async refreshLiveFeeds() {
-    const [epicRes, marsRes] = await Promise.allSettled([
+  /** Fetch exact live capture timestamps for EUMETSAT Meteosat-12/9 and NOAA GOES-19/18 (CORS-open) */
+  async refreshEarthSatTimestamps() {
+    const fetchWmsLatest = async (url) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 4500);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+        if (!res.ok) return null;
+        const xml = await res.text();
+        // Extract default="YYYY-MM-DDTHH:MM:SSZ" from <Dimension name="time" ...>
+        const mDefault = xml.match(/<Dimension[^>]*name="time"[^>]*default="([^"]+)"/i);
+        let iso = mDefault?.[1] || '';
+        if (!iso) {
+          const mSpan = xml.match(/<Dimension[^>]*name="time"[^>]*>[^<]*\/([0-9TZ:.-]+)\/PT/i);
+          iso = mSpan?.[1] || '';
+        }
+        if (!iso) return null;
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return null;
+        return { iso, date: d };
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    const fetchHeadLastMod = async (url) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 4000);
+      try {
+        const res = await fetch(url, { method: 'HEAD', signal: ctrl.signal, cache: 'no-store' });
+        if (!res.ok) return null;
+        const lm = res.headers.get('last-modified');
+        if (!lm) return null;
+        const d = new Date(lm);
+        if (Number.isNaN(d.getTime())) return null;
+        return { date: d };
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    const [mtg12, iodc, goes19, goes18] = await Promise.all([
+      fetchWmsLatest('https://view.eumetsat.int/geoserver/mtg_fd/rgb_geocolour/wms?service=WMS&version=1.3.0&request=GetCapabilities'),
+      fetchWmsLatest('https://view.eumetsat.int/geoserver/msg_iodc/rgb_naturalenhncd/wms?service=WMS&version=1.3.0&request=GetCapabilities'),
+      fetchHeadLastMod('https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/678x678.jpg'),
+      fetchHeadLastMod('https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/678x678.jpg')
+    ]);
+
+    let updated = false;
+    if (mtg12) { this.satTimestamps.mtg12 = mtg12; updated = true; }
+    if (iodc) { this.satTimestamps.iodc = iodc; updated = true; }
+    if (goes19) { this.satTimestamps.goes19 = goes19; updated = true; }
+    if (goes18) { this.satTimestamps.goes18 = goes18; updated = true; }
+    if (updated) this.satTimesLoaded = true;
+    return updated;
+  }
+
+  /** Fetch live Earth satellite timestamps + NASA DSCOVR EPIC daily Earth photos + NASA JPL Perseverance Mars photos */
+  async refreshLiveFeeds({ onTimestampsReady } = {}) {
+    const [satTimesRes, epicRes, marsRes] = await Promise.allSettled([
+      this.refreshEarthSatTimestamps().then(ok => {
+        if (ok) onTimestampsReady?.();
+        return ok;
+      }),
       this._fetchEarthEpic(),
       this._fetchMarsPerseverance()
     ]);
     this.lastFetchMs = Date.now();
     return {
+      satTimes: satTimesRes.status === 'fulfilled' && satTimesRes.value,
       epic: epicRes.status === 'fulfilled' && epicRes.value,
       mars: marsRes.status === 'fulfilled' && marsRes.value
     };
@@ -359,13 +464,16 @@ export class LiveImageryManager {
       const parts = dStr.slice(0, 10).split('-');
       if (parts.length !== 3) return false;
       const [yyyy, mm, dd] = parts;
+      const epicDate = new Date(dStr.replace(' ', 'T') + (dStr.endsWith('Z') ? '' : 'Z'));
+      const epicStamp = formatCaptureTimestamp(epicDate);
 
       this.epicItems = [latest].map(item => ({
         id: `epic-${item.identifier}`,
         shortLabel: 'DSCOVR L1',
         title: 'Earth from Deep Space · NASA DSCOVR EPIC',
         badge: `DAILY · ${yyyy}-${mm}-${dd}`,
-        credit: `NASA EPIC / NOAA DSCOVR (L1 · 1.5M km) · ${dStr} UTC`,
+        credit: `NASA EPIC / NOAA DSCOVR (L1 · 1.5M km) · ${epicStamp?.credit || `${dStr} UTC`}`,
+        capturedAt: epicStamp?.overlay || `${dStr} UTC`,
         desc: 'Full sunlit disk of Earth photographed from the Sun–Earth L1 Lagrange point 1.5 million kilometers away by NASA’s EPIC camera.',
         url: `https://epic.gsfc.nasa.gov/archive/natural/${yyyy}/${mm}/${dd}/jpg/${item.image}.jpg`,
         fallback: `https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/678x678.jpg?t=${getCacheBucket(10)}`,
@@ -446,15 +554,39 @@ export class LiveImageryManager {
     if (worldId === 'earth') {
       const himawariPrimary = buildHimawariUrl(now, 30);
       const himawariBackup = buildHimawariUrl(now, 60);
+
+      const mtgLive = this.satTimestamps.mtg12;
+      const mtgStamp = mtgLive
+        ? formatCaptureTimestamp(mtgLive.date, { approx: false })
+        : formatCaptureTimestamp(floorUtcSlot(now, 20, 10), { approx: true });
+      const mtgTimeParam = mtgLive?.iso ? `&time=${encodeURIComponent(mtgLive.iso)}` : `&_t=${bust10}`;
+
+      const iodcLive = this.satTimestamps.iodc;
+      const iodcStamp = iodcLive
+        ? formatCaptureTimestamp(iodcLive.date, { approx: false })
+        : formatCaptureTimestamp(floorUtcSlot(now, 25, 15), { approx: true });
+      const iodcTimeParam = iodcLive?.iso ? `&time=${encodeURIComponent(iodcLive.iso)}` : `&_t=${bust10}`;
+
+      const goes19Live = this.satTimestamps.goes19;
+      const goes19Stamp = goes19Live
+        ? formatCaptureTimestamp(goes19Live.date, { approx: false })
+        : formatCaptureTimestamp(floorUtcSlot(now, 15, 10), { approx: true });
+
+      const goes18Live = this.satTimestamps.goes18;
+      const goes18Stamp = goes18Live
+        ? formatCaptureTimestamp(goes18Live.date, { approx: false })
+        : formatCaptureTimestamp(floorUtcSlot(now, 15, 10), { approx: true });
+
       const liveEarthSats = [
         {
           id: 'mtg12-europe-africa',
           shortLabel: 'Europe & Africa',
           title: 'Live Earth · EUMETSAT Meteosat-12 (Europe & Africa)',
           badge: 'LIVE · ~10 MIN',
-          credit: 'EUMETSAT Meteosat-12 (MTG-I1 · 0°) GeoColor Full Disk',
+          credit: `EUMETSAT Meteosat-12 (MTG-I1 · 0°) · ${mtgStamp.credit}`,
+          capturedAt: mtgStamp.overlay,
           desc: 'Real-time European geostationary GeoColor view centered at 0° longitude—live cloud systems over Europe, Africa, and the Atlantic with city lights on the night side.',
-          url: `https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_geocolour&bbox=-5800000,-5800000,5800000,5800000&width=900&height=900&srs=AUTO:97004,9001,0,0&styles=&format=image/jpeg&bgcolor=0x000000&_t=${bust10}`,
+          url: `https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_geocolour&bbox=-5800000,-5800000,5800000,5800000&width=900&height=900&srs=AUTO:97004,9001,0,0&styles=&format=image/jpeg&bgcolor=0x000000${mtgTimeParam}`,
           fallback: './textures/earth.jpg',
           offlineFallback: './textures/earth.jpg'
         },
@@ -463,9 +595,10 @@ export class LiveImageryManager {
           shortLabel: 'Europe Zoom',
           title: 'Live Europe · EUMETSAT Meteosat-12 Regional View',
           badge: 'LIVE · ~10 MIN',
-          credit: 'EUMETSAT Meteosat-12 (MTG-I1) · GeoColor + Coastlines',
+          credit: `EUMETSAT Meteosat-12 Regional · ${mtgStamp.credit}`,
+          capturedAt: mtgStamp.overlay,
           desc: 'High-detail close-up of Europe and the Mediterranean showing live weather fronts, daytime cloud cover, and nighttime city lights from 35,786 km altitude.',
-          url: `https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_geocolour,backgrounds:ne_10m_coastline,backgrounds:ne_boundary_lines_land&bbox=-2500000,3050000,3750000,5450000&width=1000&height=560&srs=AUTO:97004,9001,0,0&styles=&format=image/jpeg&bgcolor=0x000000&_t=${bust10}`,
+          url: `https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:rgb_geocolour,backgrounds:ne_10m_coastline,backgrounds:ne_boundary_lines_land&bbox=-2500000,3050000,3750000,5450000&width=1000&height=560&srs=AUTO:97004,9001,0,0&styles=&format=image/jpeg&bgcolor=0x000000${mtgTimeParam}`,
           fallback: './textures/earth.jpg',
           offlineFallback: './textures/earth.jpg'
         },
@@ -474,7 +607,8 @@ export class LiveImageryManager {
           shortLabel: 'East Asia',
           title: 'Live Asia & Australia · JMA Himawari-9 Full Disk',
           badge: 'LIVE · ~10 MIN',
-          credit: `JMA / NICT Himawari-9 (140.7°E) True Color · ${himawariPrimary.utcStamp}`,
+          credit: `JMA / NICT Himawari-9 (140.7°E) · ${himawariPrimary.stamp.credit}`,
+          capturedAt: himawariPrimary.stamp.overlay,
           desc: 'Real-time true-color full disk from Japan’s Himawari-9 geostationary satellite covering East Asia, China, Japan, Southeast Asia, Australia, and the Western Pacific.',
           url: himawariPrimary.url,
           fallback: himawariBackup.url,
@@ -485,9 +619,10 @@ export class LiveImageryManager {
           shortLabel: 'India & Mid-East',
           title: 'Live India & Middle East · EUMETSAT Meteosat-9 (IODC)',
           badge: 'LIVE · ~15 MIN',
-          credit: 'EUMETSAT Meteosat-9 (45.5°E) Enhanced Natural Color',
+          credit: `EUMETSAT Meteosat-9 (45.5°E) · ${iodcStamp.credit}`,
+          capturedAt: iodcStamp.overlay,
           desc: 'Live geostationary Indian Ocean view capturing India, Central & West Asia, the Arabian Peninsula, East Africa, and the Indian Ocean.',
-          url: `https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=msg_iodc:rgb_naturalenhncd&bbox=-5800000,-5800000,5800000,5800000&width=900&height=900&srs=AUTO:97004,9001,45.5,0&styles=&format=image/jpeg&bgcolor=0x000000&_t=${bust10}`,
+          url: `https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.3.0&request=GetMap&layers=msg_iodc:rgb_naturalenhncd&bbox=-5800000,-5800000,5800000,5800000&width=900&height=900&srs=AUTO:97004,9001,45.5,0&styles=&format=image/jpeg&bgcolor=0x000000${iodcTimeParam}`,
           fallback: './textures/earth.jpg',
           offlineFallback: './textures/earth.jpg'
         },
@@ -496,7 +631,8 @@ export class LiveImageryManager {
           shortLabel: 'Americas',
           title: 'Live Americas · NOAA GOES-19 Full Disk (Atlantic)',
           badge: 'LIVE · ~10 MIN',
-          credit: 'NOAA / NESDIS GOES-19 (75.2°W) GeoColor Full Disk',
+          credit: `NOAA / NESDIS GOES-19 (75.2°W) · ${goes19Stamp.credit}`,
+          capturedAt: goes19Stamp.overlay,
           desc: 'True-color daytime clouds and infrared nighttime city-light view spanning North & South America and the Atlantic Ocean—updated every 10 minutes.',
           url: `https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/678x678.jpg?t=${bust10}`,
           fallback: './textures/earth.jpg',
@@ -507,7 +643,8 @@ export class LiveImageryManager {
           shortLabel: 'Pacific',
           title: 'Live Pacific · NOAA GOES-18 Full Disk (West)',
           badge: 'LIVE · ~10 MIN',
-          credit: 'NOAA / NESDIS GOES-18 (137.2°W) GeoColor Full Disk',
+          credit: `NOAA / NESDIS GOES-18 (137.2°W) · ${goes18Stamp.credit}`,
+          capturedAt: goes18Stamp.overlay,
           desc: 'Live geostationary GeoColor view spanning the Pacific Ocean, western Americas, Hawaii, and Oceania—refreshed every 10 minutes.',
           url: `https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/678x678.jpg?t=${bust10}`,
           fallback: './textures/earth.jpg',
