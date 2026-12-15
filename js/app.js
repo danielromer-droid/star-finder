@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.11';
-const APP_BUILD_DESC = 'Official NASA & Sen 4K ISS Live';
+const APP_VERSION = 'v1.12';
+const APP_BUILD_DESC = 'Live Global Earth Satellites & Exact ISS Orbit';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -1718,7 +1718,7 @@ function renderIntelPhotosTab(now) {
     });
   }
   if (worldId === 'earth') {
-    channelPills += `<button id="btn-earth-live-tv" class="channel-pill channel-pill-live" type="button">● Live 4K ISS Video →</button>`;
+    channelPills += `<button id="btn-earth-live-tv" class="channel-pill channel-pill-live" type="button">● Live ISS TV →</button>`;
   }
 
   const isLiveBadge = active && /live|daily|sol/i.test(active.badge || '');
@@ -1726,7 +1726,7 @@ function renderIntelPhotosTab(now) {
     <div>
       <div class="intel-section-head">
         <span class="intel-section-title">Live &amp; Daily Space Photography</span>
-        <span class="intel-pill is-live">NASA · NOAA · ESA</span>
+        <span class="intel-pill is-live">NASA · EUMETSAT · NOAA · JMA</span>
       </div>
       <div class="live-world-strip" role="tablist" aria-label="Select Solar System world">
         ${worldPills}
@@ -1793,7 +1793,7 @@ function renderIntelPhotosTab(now) {
   });
 
   document.getElementById('btn-refresh-pics')?.addEventListener('click', async () => {
-    showToast('Refreshing live NASA SDO, DSCOVR EPIC & Mars Perseverance imagery…', 2400);
+    showToast('Refreshing live NASA, EUMETSAT, JMA & NOAA space imagery…', 2400);
     await liveImagery.refreshLiveFeeds();
     renderIntelPhotosTab(new Date());
   });
@@ -2275,19 +2275,26 @@ btnPipCollapse?.addEventListener('click', toggleLiveTvPipCollapse);
 btnPipClose?.addEventListener('click', closeLiveTvPip);
 
 async function refreshOrbitalFeeds() {
+  const syncOpenViews = () => {
+    refreshSkyData();
+    if (state.pipOpen) syncLiveIssTelemetryTick();
+    if (!intelModal.classList.contains('hidden')) {
+      if (state.intelTab === 'tv') {
+        syncLiveIssTelemetryTick();
+      } else {
+        renderIntelModal();
+      }
+    }
+  };
+
   await Promise.allSettled([
-    orbitalIntel.refreshLiveOrbits(),
+    orbitalIntel.refreshLiveOrbits().then(updated => {
+      if (updated) syncOpenViews();
+    }),
     orbitalIntel.refreshSpaceWeather(),
     liveImagery.refreshLiveFeeds()
   ]);
-  refreshSkyData();
-  if (!intelModal.classList.contains('hidden')) {
-    if (state.intelTab === 'tv') {
-      syncLiveIssTelemetryTick();
-    } else {
-      renderIntelModal();
-    }
-  }
+  syncOpenViews();
 }
 
 // ============================================================================
