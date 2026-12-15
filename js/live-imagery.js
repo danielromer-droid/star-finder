@@ -39,6 +39,15 @@ function formatCaptureTimestamp(date, { approx = false } = {}) {
   };
 }
 
+/** Format an ISO YYYY-MM-DD date string into a crisp "DD MMM YYYY" label */
+function formatIsoDateShort(isoDateStr) {
+  const m = String(isoDateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(isoDateStr || '');
+  const monthIdx = Number(m[2]) - 1;
+  if (monthIdx < 0 || monthIdx > 11) return String(isoDateStr || '');
+  return `${m[3]} ${SHORT_MONTHS[monthIdx]} ${m[1]}`;
+}
+
 /** Floor (now - lagMinutes) down to the nearest UTC cadence slot (used before live XML/HEAD arrives or offline) */
 function floorUtcSlot(date = new Date(), lagMinutes = 20, stepMinutes = 10) {
   const shiftedMs = date.getTime() - lagMinutes * 60 * 1000;
@@ -137,164 +146,300 @@ export const SUN_LIVE_CHANNELS = [
 export const PLANET_MISSION_GALLERY = {
   mercury: [
     {
+      id: 'mercury-bepi-2026',
+      shortLabel: 'BepiColombo ’26',
+      title: 'Mercury · ESA/JAXA BepiColombo SIMBIO-SYS',
+      badge: 'ESA/JAXA · 18 OCT 2026',
+      credit: 'ESA / JAXA / BepiColombo SIMBIO-SYS · Taken 18 Oct 2026',
+      capturedAt: 'Taken 18 Oct 2026',
+      isArchive: true,
+      desc: 'First full-planet portrait captured by BepiColombo’s main science camera (SIMBIO-SYS) on 18 October 2026 ahead of orbit insertion, released 10 December 2026.',
+      url: 'https://media.esa.int/global/public/common/misc/2026/12/403033/image-thumb__403033__fit_large/bepicolombo-mpo-simbio-sys-first-mercury-image-2026-10-18.ded0b972.webp',
+      fallback: 'https://images-assets.nasa.gov/image/PIA15162/PIA15162~medium.jpg',
+      offlineFallback: './textures/mercury.jpg'
+    },
+    {
+      id: 'mercury-bepi-2025',
+      shortLabel: 'Flyby ’25',
+      title: 'Mercury · BepiColombo 6th Flyby Close-Ups',
+      badge: 'ESA/JAXA · 08 JAN 2025',
+      credit: 'ESA / JAXA / BepiColombo M-CAM · Taken 08 Jan 2025',
+      capturedAt: 'Taken 08 Jan 2025',
+      isArchive: true,
+      desc: 'Close-range snapshots captured just 295 km above Mercury’s shadowed north pole craters and sunlit northern lava plains during BepiColombo’s sixth flyby.',
+      url: 'https://www.esa.int/var/esa/storage/images/esa_multimedia/images/2025/01/best_images_from_bepicolombo_s_sixth_mercury_flyby/26527094-1-eng-GB/Best_images_from_BepiColombo_s_sixth_Mercury_flyby_pillars.jpg',
+      fallback: './textures/mercury.jpg',
+      offlineFallback: './textures/mercury.jpg'
+    },
+    {
       id: 'messenger-globe',
       shortLabel: 'MESSENGER',
       title: 'Mercury · NASA MESSENGER Global Mosaic',
-      badge: 'NASA MESSENGER',
-      credit: 'NASA / JHU APL / Carnegie Institution',
-      desc: 'True-scale global mosaic captured by NASA’s MESSENGER orbiter showing Mercury’s cratered silicate crust and bright ray craters.',
+      badge: 'MESSENGER · 2011',
+      credit: 'NASA / JHU APL / Carnegie · PIA15162 · Mosaic 01 Dec 2011',
+      capturedAt: 'Taken 2011 (MDIS Mosaic)',
+      isArchive: true,
+      desc: 'True-scale global mosaic captured by NASA’s MESSENGER orbiter showing Caloris Basin, cratered silicate crust, and bright ray craters.',
       url: 'https://images-assets.nasa.gov/image/PIA15162/PIA15162~medium.jpg',
-      fallback: './textures/mercury.jpg'
+      fallback: './textures/mercury.jpg',
+      offlineFallback: './textures/mercury.jpg'
     },
     {
       id: 'messenger-color',
       shortLabel: 'Enhanced Color',
       title: 'Mercury · Enhanced Mineral Color View',
-      badge: 'NASA MESSENGER',
-      credit: 'NASA / JHU APL / Carnegie Institution',
+      badge: 'MESSENGER · 2013',
+      credit: 'NASA / JHU APL / Carnegie · PIA16853 · Mosaic 18 Feb 2013',
+      capturedAt: 'Taken 2011–2013',
+      isArchive: true,
       desc: 'Enhanced-color spectral map revealing compositional differences across Mercury’s volcanic plains and fresh impact ejecta.',
       url: 'https://images-assets.nasa.gov/image/PIA16853/PIA16853~small.jpg',
-      fallback: './textures/mercury.jpg'
+      fallback: './textures/mercury.jpg',
+      offlineFallback: './textures/mercury.jpg'
     }
   ],
   venus: [
     {
+      id: 'venus-parker-2021',
+      shortLabel: 'Parker ’21',
+      title: 'Venus · NASA Parker Solar Probe Nightside Glow',
+      badge: 'PARKER · FEB 2021',
+      credit: 'NASA / APL / NRL WISPR · Taken 20 Feb 2021',
+      capturedAt: 'Taken 20 Feb 2021',
+      isArchive: true,
+      desc: 'Visible-light & near-infrared view captured during Parker Solar Probe’s fourth Venus flyby—peering straight through the nightside clouds to Aphrodite Terra’s thermal glow.',
+      url: 'https://science.nasa.gov/wp-content/uploads/2023/05/venus-from-parker-solar-probe.webp',
+      fallback: 'https://images-assets.nasa.gov/image/PIA23791/PIA23791~small.jpg',
+      offlineFallback: './textures/venus.jpg'
+    },
+    {
       id: 'mariner10-clouds',
-      shortLabel: 'Mariner 10 Clouds',
+      shortLabel: 'Mariner 10',
       title: 'Venus · NASA Mariner 10 Cloud Tops',
-      badge: 'NASA MARINER 10',
-      credit: 'NASA / JPL-Caltech · PIA23791',
-      desc: 'Natural-color (left) and contrast-enhanced (right) views of Venus’s dense, swirling sulfuric-acid cloud decks captured by NASA’s Mariner 10.',
+      badge: 'MARINER 10 · FEB 1974',
+      credit: 'NASA / JPL-Caltech · PIA23791 · Taken 07–08 Feb 1974',
+      capturedAt: 'Taken 07–08 Feb 1974',
+      isArchive: true,
+      desc: 'Natural-color (left) and contrast-enhanced (right) views of Venus’s dense, swirling sulfuric-acid cloud decks captured by Mariner 10 (reprocessed Jun 2020).',
       url: 'https://images-assets.nasa.gov/image/PIA23791/PIA23791~small.jpg',
-      fallback: 'https://images-assets.nasa.gov/image/PIA00271/PIA00271~medium.jpg'
+      fallback: 'https://images-assets.nasa.gov/image/PIA00271/PIA00271~medium.jpg',
+      offlineFallback: './textures/venus.jpg'
     },
     {
       id: 'magellan-radar',
       shortLabel: 'Magellan Radar',
       title: 'Venus · NASA Magellan Global Radar Map',
-      badge: 'NASA MAGELLAN',
-      credit: 'NASA / JPL-Caltech · Synthetic Aperture Radar',
-      desc: 'Radar mosaic piercing Venus’s opaque sulfuric-acid clouds to reveal vast volcanic plains, tesserae highlands, and Maxwell Montes.',
+      badge: 'MAGELLAN · 1990–1994',
+      credit: 'NASA / JPL-Caltech · PIA00271 · Radar Survey 1990–1994',
+      capturedAt: 'Taken 1990–1994',
+      isArchive: true,
+      desc: 'Synthetic aperture radar mosaic piercing Venus’s opaque clouds to reveal vast volcanic plains, tesserae highlands, and Maxwell Montes.',
       url: 'https://images-assets.nasa.gov/image/PIA00271/PIA00271~medium.jpg',
-      fallback: './textures/venus.jpg'
+      fallback: './textures/venus.jpg',
+      offlineFallback: './textures/venus.jpg'
     },
     {
       id: 'magellan-east',
       shortLabel: 'East Hemisphere',
       title: 'Venus · Eastern Hemisphere Surface View',
-      badge: 'NASA MAGELLAN',
-      credit: 'NASA / JPL-Caltech',
+      badge: 'MAGELLAN · 1990–1994',
+      credit: 'NASA / JPL-Caltech · PIA00104 · Radar Survey 1990–1994',
+      capturedAt: 'Taken 1990–1994',
+      isArchive: true,
       desc: 'Global hemisphere projection centered at 180°E highlighting Aphrodite Terra’s towering tectonic rift ridges.',
       url: 'https://images-assets.nasa.gov/image/PIA00104/PIA00104~medium.jpg',
-      fallback: './textures/venus.jpg'
+      fallback: './textures/venus.jpg',
+      offlineFallback: './textures/venus.jpg'
     }
   ],
   jupiter: [
     {
+      id: 'jupiter-hubble-2024',
+      shortLabel: 'Hubble ’24',
+      title: 'Jupiter · Hubble OPAL True-Color Portrait',
+      badge: 'HUBBLE · 05 JAN 2024',
+      credit: 'NASA, ESA, STScI, A. Simon (GSFC) · Taken 05 Jan 2024',
+      capturedAt: 'Taken 05 Jan 2024',
+      isArchive: true,
+      desc: 'Ultra-sharp visible-light Hubble OPAL global portrait showcasing Jupiter’s Great Red Spot, counter-rotating equatorial jet streams, and swirling storm ovals.',
+      url: 'https://cdn.esahubble.org/archives/images/screen/heic2404b.jpg',
+      fallback: './textures/jupiter.jpg',
+      offlineFallback: './textures/jupiter.jpg'
+    },
+    {
+      id: 'jupiter-juno-2023',
+      shortLabel: 'Juno ’23',
+      title: 'Jupiter · NASA Juno Perijove 54 Belts & Zones',
+      badge: 'JUNO · 07 SEP 2023',
+      credit: 'NASA / JPL-Caltech / SwRI / MSSS · PIA26077 · Taken 07 Sep 2023',
+      capturedAt: 'Taken 07 Sep 2023',
+      isArchive: true,
+      desc: 'Close-range JunoCam portrait captured 84,400 km above Jupiter’s cloud tops during Juno’s 54th flyby, resolving deep cyclonic vortices and banded storms.',
+      url: 'https://images-assets.nasa.gov/image/PIA26077/PIA26077~medium.jpg',
+      fallback: './textures/jupiter.jpg',
+      offlineFallback: './textures/jupiter.jpg'
+    },
+    {
       id: 'jupiter-jwst',
       shortLabel: 'JWST Auroras',
       title: 'Jupiter · James Webb NIRCam Auroras & Hazes',
-      badge: 'NASA/ESA JWST',
-      credit: 'NASA, ESA, CSA, Jupiter ERS Team / J. Schmidt',
+      badge: 'JWST · 27 JUL 2022',
+      credit: 'NASA, ESA, CSA, Jupiter ERS / J. Schmidt · Taken 27 Jul 2022',
+      capturedAt: 'Taken 27 Jul 2022',
+      isArchive: true,
       desc: 'Composite near-infrared observation by James Webb revealing glowing polar auroras, high-altitude hazes, and the bright white Great Red Spot.',
       url: 'https://cdn.esawebb.org/archives/images/screen/jupiter-auroras1.jpg',
-      fallback: './textures/jupiter.jpg'
+      fallback: './textures/jupiter.jpg',
+      offlineFallback: './textures/jupiter.jpg'
     },
     {
       id: 'jupiter-juno',
-      shortLabel: 'NASA Juno',
+      shortLabel: 'Juno Marble',
       title: 'Jupiter · JunoCam Southern Hemisphere Marble',
-      badge: 'NASA JUNO',
-      credit: 'NASA / JPL-Caltech / SwRI / MSSS',
-      desc: 'Close-range Juno perijove portrait showing swirling ammonia cloud belts, cyclonic storms, and Jupiter’s iconic Great Red Spot.',
+      badge: 'JUNO · 12 FEB 2019',
+      credit: 'NASA / JPL-Caltech / SwRI / MSSS · PIA22946 · Taken 12 Feb 2019',
+      capturedAt: 'Taken 12 Feb 2019',
+      isArchive: true,
+      desc: 'Close-range Perijove 17 marble portrait showing swirling ammonia cloud belts, cyclonic storms, and Jupiter’s iconic Great Red Spot.',
       url: 'https://images-assets.nasa.gov/image/PIA22946/PIA22946~medium.jpg',
-      fallback: './textures/jupiter.jpg'
-    },
-    {
-      id: 'jupiter-hubble',
-      shortLabel: 'Hubble',
-      title: 'Jupiter · Hubble Space Telescope Portrait',
-      badge: 'NASA/ESA HUBBLE',
-      credit: 'NASA, ESA, A. Simon (GSFC)',
-      desc: 'Visible-light Hubble global portrait tracking annual color shifts in Jupiter’s equatorial jet streams and Great Red Spot.',
-      url: 'https://images-assets.nasa.gov/image/GSFC_20171208_Archive_e000537/GSFC_20171208_Archive_e000537~medium.jpg',
-      fallback: './textures/jupiter.jpg'
+      fallback: './textures/jupiter.jpg',
+      offlineFallback: './textures/jupiter.jpg'
     }
   ],
   saturn: [
     {
+      id: 'saturn-hubble-2025',
+      shortLabel: 'Hubble ’25',
+      title: 'Saturn · Hubble OPAL Rings & South Pole Decagon',
+      badge: 'HUBBLE · 29 AUG 2025',
+      credit: 'NASA, ESA, STScI, OPAL · heic2612a · Taken 29 Aug 2025',
+      capturedAt: 'Taken 29 Aug 2025',
+      isArchive: true,
+      desc: 'Recent Hubble OPAL view of Saturn’s nearly edge-on rings paired with the newly discovered 10-sided decagon wave encircling Saturn’s south pole (released Sep 2026).',
+      url: 'https://cdn.esahubble.org/archives/images/screen/heic2612a.jpg',
+      fallback: './textures/saturn.jpg',
+      offlineFallback: './textures/saturn.jpg'
+    },
+    {
       id: 'saturn-jwst-2024',
-      shortLabel: 'JWST 2024',
+      shortLabel: 'JWST ’24',
       title: 'Saturn · James Webb NIRCam Glowing Rings',
-      badge: 'NASA/ESA JWST',
-      credit: 'NASA, ESA, CSA, STScI · NIRCam Infrared',
-      desc: 'Infrared Webb portrait highlighting Saturn’s banded atmospheric layers, neon-bright icy rings, and moons Enceladus, Dione, and Janus.',
+      badge: 'JWST · 29 NOV 2024',
+      credit: 'NASA, ESA, CSA, STScI · weic2606c · Taken 29 Nov 2024',
+      capturedAt: 'Taken 29 Nov 2024',
+      isArchive: true,
+      desc: 'Infrared Webb portrait highlighting Saturn’s banded atmospheric layers, neon-bright icy rings, and moons Enceladus, Dione, and Janus (released Mar 2026).',
       url: 'https://cdn.esawebb.org/archives/images/screen/weic2606c.jpg',
-      fallback: './textures/saturn.jpg'
+      fallback: './textures/saturn.jpg',
+      offlineFallback: './textures/saturn.jpg'
     },
     {
       id: 'saturn-jwst-2023',
       shortLabel: 'JWST Deep IR',
       title: 'Saturn · James Webb Deep Methane-Band View',
-      badge: 'NASA/ESA JWST',
-      credit: 'NASA, ESA, CSA, STScI, M. Tiscareno',
+      badge: 'JWST · 25 JUN 2023',
+      credit: 'NASA, ESA, CSA, STScI, M. Tiscareno · Taken 25 Jun 2023',
+      capturedAt: 'Taken 25 Jun 2023',
+      isArchive: true,
       desc: 'Deep 3.23-micron infrared capture where methane-rich Saturn appears dark while its icy ring system blazes against deep space.',
       url: 'https://cdn.esawebb.org/archives/images/screen/saturn1.jpg',
-      fallback: './textures/saturn.jpg'
+      fallback: './textures/saturn.jpg',
+      offlineFallback: './textures/saturn.jpg'
     },
     {
       id: 'saturn-cassini',
-      shortLabel: 'NASA Cassini',
+      shortLabel: 'Cassini ’08',
       title: 'Saturn · Cassini Natural-Color Portrait',
-      badge: 'NASA CASSINI',
-      credit: 'NASA / JPL / Space Science Institute',
+      badge: 'CASSINI · 23 JUL 2008',
+      credit: 'NASA / JPL / SSI · PIA11141 · Taken 23 Jul 2008',
+      capturedAt: 'Taken 23 Jul 2008',
+      isArchive: true,
       desc: 'True-color mosaic captured in orbit by Cassini showcasing Saturn’s golden atmospheric bands, ring shadows, and Cassini Division.',
       url: 'https://images-assets.nasa.gov/image/PIA11141/PIA11141~medium.jpg',
-      fallback: './textures/saturn.jpg'
+      fallback: './textures/saturn.jpg',
+      offlineFallback: './textures/saturn.jpg'
     }
   ],
   uranus: [
     {
+      id: 'uranus-jwst-2025',
+      shortLabel: 'JWST ’25',
+      title: 'Uranus · James Webb Upper Atmosphere & Rings',
+      badge: 'JWST · 19 JAN 2025',
+      credit: 'NASA, ESA, CSA, STScI, P. Tiranti · Taken 19 Jan 2025',
+      capturedAt: 'Taken 19 Jan 2025',
+      isArchive: true,
+      desc: 'Latest Webb observation mapping Uranus’s glowing upper atmosphere, auroral bands, and concentric vertical rings across a full rotation (released Feb 2026).',
+      url: 'https://cdn.esawebb.org/archives/images/screen/weic2602a.jpg',
+      fallback: './textures/uranus.jpg',
+      offlineFallback: './textures/uranus.jpg'
+    },
+    {
       id: 'uranus-jwst',
-      shortLabel: 'JWST Rings',
+      shortLabel: 'JWST Rings ’23',
       title: 'Uranus · James Webb NIRCam Rings & Polar Cap',
-      badge: 'NASA/ESA JWST',
-      credit: 'NASA, ESA, CSA, STScI',
+      badge: 'JWST · 04 SEP 2023',
+      credit: 'NASA, ESA, CSA, STScI · weic2332a · Taken 04 Sep 2023',
+      capturedAt: 'Taken 04 Sep 2023',
+      isArchive: true,
       desc: 'Extraordinary infrared view from James Webb resolving Uranus’s shimmering concentric inner and outer rings, seasonal north polar cap, and moons.',
       url: 'https://cdn.esawebb.org/archives/images/screen/weic2332a.jpg',
-      fallback: './textures/uranus.jpg'
+      fallback: './textures/uranus.jpg',
+      offlineFallback: './textures/uranus.jpg'
     },
     {
       id: 'uranus-voyager',
       shortLabel: 'Voyager 2',
       title: 'Uranus · NASA Voyager 2 Visible-Light Globe',
-      badge: 'NASA VOYAGER 2',
-      credit: 'NASA / JPL-Caltech',
-      desc: 'Classic pale-cyan visible-light portrait captured during Voyager 2’s historic 1986 close flyby.',
+      badge: 'VOYAGER 2 · JAN 1986',
+      credit: 'NASA / JPL-Caltech · PIA18182 · Taken Jan 1986',
+      capturedAt: 'Taken Jan 1986',
+      isArchive: true,
+      desc: 'Classic pale-cyan visible-light portrait captured during Voyager 2’s historic January 1986 close flyby.',
       url: 'https://images-assets.nasa.gov/image/PIA18182/PIA18182~medium.jpg',
-      fallback: './textures/uranus.jpg'
+      fallback: './textures/uranus.jpg',
+      offlineFallback: './textures/uranus.jpg'
     }
   ],
   neptune: [
     {
+      id: 'neptune-jwst-auroras',
+      shortLabel: 'JWST Auroras',
+      title: 'Neptune · Hubble & James Webb First Auroras',
+      badge: 'JWST · JUN 2023',
+      credit: 'NASA, ESA, CSA, STScI, H. Melin · Taken Jun 2023',
+      capturedAt: 'Taken Jun 2023',
+      isArchive: true,
+      desc: 'First-ever direct detection of Neptune’s cyan-green glowing auroras (right, Hubble + Webb NIRSpec) compared with Hubble visible light (left), released Mar 2025.',
+      url: 'https://cdn.esawebb.org/archives/images/screen/weic2507a.jpg',
+      fallback: './textures/neptune.jpg',
+      offlineFallback: './textures/neptune.jpg'
+    },
+    {
       id: 'neptune-jwst',
-      shortLabel: 'JWST Rings',
+      shortLabel: 'JWST Rings ’22',
       title: 'Neptune · James Webb NIRCam Rings & Triton',
-      badge: 'NASA/ESA JWST',
-      credit: 'NASA, ESA, CSA, STScI',
+      badge: 'JWST · 12 JUL 2022',
+      credit: 'NASA, ESA, CSA, STScI · weic2214a · Taken 12 Jul 2022',
+      capturedAt: 'Taken 12 Jul 2022',
+      isArchive: true,
       desc: 'Crispest view of Neptune’s faint dusty rings in over 30 years, plus bright methane-ice clouds and its captured moon Triton gleaming above.',
       url: 'https://cdn.esawebb.org/archives/images/screen/weic2214a.jpg',
-      fallback: './textures/neptune.jpg'
+      fallback: './textures/neptune.jpg',
+      offlineFallback: './textures/neptune.jpg'
     },
     {
       id: 'neptune-voyager',
       shortLabel: 'Voyager 2',
       title: 'Neptune · NASA Voyager 2 Deep Azure Globe',
-      badge: 'NASA VOYAGER 2',
-      credit: 'NASA / JPL-Caltech',
-      desc: 'Voyager 2 visible-light portrait capturing Neptune’s cobalt methane atmosphere and supersonic high-altitude cirrus streaks.',
+      badge: 'VOYAGER 2 · 20 AUG 1989',
+      credit: 'NASA / JPL-Caltech · PIA01492 · Taken 20 Aug 1989',
+      capturedAt: 'Taken 20 Aug 1989',
+      isArchive: true,
+      desc: 'Voyager 2 visible-light portrait captured 4 days before closest approach, showing Neptune’s Great Dark Spot and supersonic cirrus streaks.',
       url: 'https://images-assets.nasa.gov/image/PIA01492/PIA01492~medium.jpg',
-      fallback: './textures/neptune.jpg'
+      fallback: './textures/neptune.jpg',
+      offlineFallback: './textures/neptune.jpg'
     }
   ]
 };
@@ -331,11 +476,14 @@ export function getLiveMoonEntry(date = new Date(), moonSky = null) {
       id: 'moon-galileo',
       shortLabel: 'Full Globe',
       title: 'The Moon · NASA Galileo Global View',
-      badge: 'NASA GALILEO',
-      credit: 'NASA / JPL · Galileo Spacecraft',
+      badge: 'GALILEO · 07 DEC 1992',
+      credit: 'NASA / JPL · Galileo PIA00405 · Taken 07 Dec 1992',
+      capturedAt: 'Taken 07 Dec 1992',
+      isArchive: true,
       desc: 'Full-disk spacecraft photograph showing the dark basaltic lunar maria (Sea of Tranquility, Ocean of Storms) and bright highland ray craters.',
       url: 'https://images-assets.nasa.gov/image/PIA00405/PIA00405~medium.jpg',
-      fallback: './textures/moon.jpg'
+      fallback: './textures/moon.jpg',
+      offlineFallback: './textures/moon.jpg'
     }
   ];
 }
@@ -507,6 +655,7 @@ export class LiveImageryManager {
         // Prefer crisp medium-resolution NASA asset over tiny thumb
         const imgUrl = link.href.replace('~thumb.jpg', '~medium.jpg');
         const dateStr = String(meta.date_created || '').slice(0, 10);
+        const prettyDate = dateStr ? formatIsoDateShort(dateStr) : '';
         const descClean = String(meta.description || 'Surface view captured by NASA’s Perseverance Rover in Jezero Crater, Mars.')
           .replace(/<[^>]+>/g, '')
           .slice(0, 210);
@@ -515,8 +664,10 @@ export class LiveImageryManager {
           id: `mars-nasa-${meta.nasa_id || picked.length}`,
           shortLabel: picked.length === 0 ? 'Perseverance' : `Jezero #${picked.length + 1}`,
           title: meta.title || 'Mars Surface · NASA Perseverance Rover',
-          badge: dateStr ? `NASA JPL · ${dateStr}` : 'NASA PERSEVERANCE',
-          credit: `NASA / JPL-Caltech · ${meta.nasa_id || 'Mars 2020'}${dateStr ? ` · ${dateStr}` : ''}`,
+          badge: prettyDate ? `PERSEVERANCE · ${prettyDate.toUpperCase()}` : 'NASA PERSEVERANCE',
+          credit: `NASA / JPL-Caltech · ${meta.nasa_id || 'Mars 2020'}${prettyDate ? ` · Taken ${prettyDate}` : ''}`,
+          capturedAt: prettyDate ? `Taken ${prettyDate}` : '',
+          isArchive: true,
           desc: descClean.length >= 210 ? `${descClean}…` : descClean,
           url: imgUrl,
           fallback: link.href,
@@ -663,8 +814,10 @@ export class LiveImageryManager {
         id: 'mars-curiosity',
         shortLabel: 'Curiosity Rover',
         title: 'Mars · NASA Curiosity Rover at Gale Crater',
-        badge: 'NASA CURIOSITY',
-        credit: 'NASA / JPL-Caltech / MSSS · PIA23378',
+        badge: 'CURIOSITY · 11 OCT 2019',
+        credit: 'NASA / JPL-Caltech / MSSS · PIA23378 · Taken 11 Oct 2019',
+        capturedAt: 'Taken 11 Oct 2019',
+        isArchive: true,
         desc: 'High-resolution panorama captured by NASA’s Curiosity Rover inside Gale Crater on the flanks of Mount Sharp.',
         url: 'https://images-assets.nasa.gov/image/PIA23378/PIA23378~medium.jpg',
         fallback: './textures/mars.jpg',
@@ -674,8 +827,10 @@ export class LiveImageryManager {
         id: 'mars-global',
         shortLabel: 'Global View',
         title: 'Mars · NASA Viking Global Mosaic',
-        badge: 'NASA / JPL',
-        credit: 'NASA / JPL / USGS · Valles Marineris Hemisphere',
+        badge: 'VIKING · 1976–1980',
+        credit: 'NASA / JPL / USGS · PIA00407 · Viking Orbiter 1976–1980',
+        capturedAt: 'Taken 1976–1980',
+        isArchive: true,
         desc: 'Full-disk planetary view highlighting the 4,000-km-long Valles Marineris canyon system and towering Tharsis shield volcanoes.',
         url: 'https://images-assets.nasa.gov/image/PIA00407/PIA00407~medium.jpg',
         fallback: './textures/mars.jpg',
@@ -686,7 +841,7 @@ export class LiveImageryManager {
 
     return (PLANET_MISSION_GALLERY[worldId] || []).map(item => ({
       ...item,
-      offlineFallback: item.fallback
+      offlineFallback: item.offlineFallback || item.fallback
     }));
   }
 
