@@ -1,4 +1,4 @@
-const CACHE_NAME = 'star-finder-v13';
+const CACHE_NAME = 'star-finder-v14';
 
 const CORE_ASSETS = [
   './',

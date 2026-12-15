@@ -2988,6 +2988,10 @@ body.oled-black .lightbox-card {
   pointer-events: none;
 }
 
+.live-cam-timestamp.is-archive {
+  border-color: rgba(88, 180, 255, 0.36);
+}
+
 .cam-ts-dot {
   width: 5.5px;
   height: 5.5px;
@@ -2995,6 +2999,11 @@ body.oled-black .lightbox-card {
   background: #38e8a8;
   box-shadow: 0 0 6px #38e8a8;
   flex-shrink: 0;
+}
+
+.cam-ts-dot.is-archive {
+  background: #58b4ff;
+  box-shadow: 0 0 6px rgba(88, 180, 255, 0.8);
 }
 
 .live-cam-zoom-hint {

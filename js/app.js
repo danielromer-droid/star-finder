@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.13';
-const APP_BUILD_DESC = 'Live Earth Satellite Timestamps';
+const APP_VERSION = 'v1.14';
+const APP_BUILD_DESC = 'Latest Planetary Photos & Capture Dates';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -257,9 +257,12 @@ function openPhotoLightbox(item) {
   lbDesc.textContent = item.desc || '';
   if (lbTimestamp) {
     if (item.capturedAt) {
-      lbTimestamp.innerHTML = `<span class="cam-ts-dot" aria-hidden="true"></span>${item.capturedAt}`;
+      const isArch = Boolean(item.isArchive);
+      lbTimestamp.classList.toggle('is-archive', isArch);
+      lbTimestamp.innerHTML = `<span class="cam-ts-dot${isArch ? ' is-archive' : ''}" aria-hidden="true"></span>${item.capturedAt}`;
       lbTimestamp.classList.remove('hidden');
     } else {
+      lbTimestamp.classList.remove('is-archive');
       lbTimestamp.innerHTML = '';
       lbTimestamp.classList.add('hidden');
     }
@@ -1749,7 +1752,7 @@ function renderIntelPhotosTab(now) {
         <button id="btn-cam-prev" class="cam-nav-btn cam-nav-prev" type="button" aria-label="Previous world" title="Previous world (←)">&#8249;</button>
         <button id="btn-live-cam-zoom" class="live-cam-stage" type="button" aria-label="Open full-screen view of ${active.title}">
           <img id="live-cam-img" src="${active.url}" alt="${active.title}" decoding="sync">
-          ${active.capturedAt ? `<span id="live-cam-timestamp" class="live-cam-timestamp"><span class="cam-ts-dot" aria-hidden="true"></span>${active.capturedAt}</span>` : ''}
+          ${active.capturedAt ? `<span id="live-cam-timestamp" class="live-cam-timestamp${active.isArchive ? ' is-archive' : ''}"><span class="cam-ts-dot${active.isArchive ? ' is-archive' : ''}" aria-hidden="true"></span>${active.capturedAt}</span>` : ''}
           <span class="live-cam-zoom-hint">Tap to Zoom</span>
         </button>
         <button id="btn-cam-next" class="cam-nav-btn cam-nav-next" type="button" aria-label="Next world" title="Next world (→)">&#8250;</button>
