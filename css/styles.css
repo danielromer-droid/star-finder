@@ -1566,6 +1566,14 @@ body.fs-cinema .guide-banner {
   border-color: var(--border-blue);
 }
 
+.chip-btn.active {
+  background: var(--nasa-blue);
+  border-color: var(--nasa-blue-bright);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 0 12px rgba(56, 152, 255, 0.28);
+}
+
 .sheet-actions {
   display: flex;
   gap: 8px;

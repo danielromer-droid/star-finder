@@ -93,8 +93,14 @@ function slerpQuat(q1, q2, t) {
   ];
 }
 
+/** Normalize any angle in degrees to one of {0, 90, 180, 270} */
+function normalizeRightAngle(deg) {
+  const n = Math.round((Number(deg) || 0) / 90) * 90;
+  return ((n % 360) + 360) % 360;
+}
+
 /** Build W3C intrinsic Z(alpha) * X(beta) * Y(gamma) * Z(-screenAngle) column-major 3x3 matrix */
-function buildDeviceBasis(alphaDeg, betaDeg, gammaDeg, screenAngleDeg) {
+export function buildDeviceBasis(alphaDeg, betaDeg, gammaDeg, screenAngleDeg) {
   const a = alphaDeg * DEG2RAD;
   const b = betaDeg * DEG2RAD;
   const g = gammaDeg * DEG2RAD;
@@ -183,13 +189,20 @@ export class SkyCamera {
 
     // Compass calibration offset (degrees, adjustable in settings for MagSafe / declination)
     this.compassOffsetDeg = 0;
+    // Screen horizon alignment override: 'auto' | 0 | 90 | 180 | 270
+    this.screenRollOverride = 'auto';
 
-    // Sensor quaternion state
+    // Sensor quaternion & orientation alignment state
     this.targetQuat = null;
     this.smoothQuat = null;
     this.iosAlphaOffset = null;
     this.iosOffsetSamples = 0;
     this.usingAbsoluteEvent = false;
+    this._seenWebkitCompass = false;
+    this.lastOrientKey = null;
+    this.lockedScreenAngle = null;
+    this._angleVotes = [];
+    this.activeScreenAngle = 0;
 
     // Current camera basis in World ENU
     this.basis = buildManualBasis(this.manualAz, this.manualAlt);
@@ -205,18 +218,124 @@ export class SkyCamera {
 
     this._onOrientation = this._handleOrientation.bind(this);
     this._onOrientationAbs = this._handleOrientationAbsolute.bind(this);
+    this._onScreenRotate = this._handleScreenRotate.bind(this);
 
     this._bindCanvasEvents();
   }
 
-  _getScreenAngle() {
-    if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
-      return window.screen.orientation.angle;
-    }
+  _isAppleMobileWebKit() {
+    if (this._seenWebkitCompass) return true;
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return isIOS;
+  }
+
+  /**
+   * Read the browser's reported screen rotation angle (0, 90, 180, 270).
+   * Prefers window.orientation on iOS/iPadOS because WebKit's Screen Orientation API
+   * (iOS 16.4+, WebKit bug #254863) inverts 90/270 in landscape and landscape-native
+   * iPads can offset screen.orientation.angle by 90° relative to CoreMotion axes.
+   */
+  _getReportedScreenAngle() {
     if (typeof window.orientation === 'number') {
-      return window.orientation;
+      return normalizeRightAngle(window.orientation);
+    }
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+      const raw = normalizeRightAngle(window.screen.orientation.angle);
+      if (this._isAppleMobileWebKit() && (raw === 90 || raw === 270)) {
+        return (360 - raw) % 360;
+      }
+      return raw;
     }
     return 0;
+  }
+
+  /** Clear cached gravity-verified screen alignment (e.g. after device rotation or settings change) */
+  resetScreenAlignment() {
+    this.lastOrientKey = null;
+    this.lockedScreenAngle = null;
+    this._angleVotes = [];
+    this.smoothQuat = null;
+  }
+
+  _handleScreenRotate() {
+    this.resetScreenAlignment();
+  }
+
+  /**
+   * Determine the exact 90°-step screen-to-sensor frame alignment (0, 90, 180, or 270).
+   * In 'auto' mode, starts from the browser's reported screen angle and verifies it against
+   * the physical gravity vector from (beta, gamma) on the first upright readings after enabling
+   * compass or rotating the iPad/iPhone/tablet. This self-heals landscape-native tablets
+   * (e.g. iPad Pro / iPad Air / Android tablets), iPadOS Stage Manager, and WebKit angle bugs
+   * while preserving natural smooth hand-roll once locked.
+   */
+  _resolveScreenAngle(betaDeg, gammaDeg) {
+    if (typeof this.screenRollOverride === 'number' && Number.isFinite(this.screenRollOverride)) {
+      const fixed = normalizeRightAngle(this.screenRollOverride);
+      this.activeScreenAngle = fixed;
+      return fixed;
+    }
+
+    const reportedAngle = this._getReportedScreenAngle();
+    const isLandscape = typeof window !== 'undefined' && window.innerWidth > window.innerHeight;
+    const orientKey = `${reportedAngle}:${isLandscape ? 'L' : 'P'}`;
+
+    if (orientKey !== this.lastOrientKey) {
+      this.lastOrientKey = orientKey;
+      this.lockedScreenAngle = null;
+      this._angleVotes = [];
+      this.smoothQuat = null;
+    }
+
+    if (this.lockedScreenAngle !== null) {
+      this.activeScreenAngle = this.lockedScreenAngle;
+      return this.lockedScreenAngle;
+    }
+
+    // World UP projected into raw sensor XY plane: (r20, r21) = (-cos(b)*sin(g), sin(b))
+    const bRad = betaDeg * DEG2RAD;
+    const gRad = gammaDeg * DEG2RAD;
+    const r20 = -Math.cos(bRad) * Math.sin(gRad);
+    const r21 = Math.sin(bRad);
+    const horizMag = Math.hypot(r20, r21);
+
+    // Wait until device is held away from flat/zenith (|alt| < ~65°) before locking 90° frame
+    if (horizMag <= 0.42) {
+      this.activeScreenAngle = reportedAngle;
+      return reportedAngle;
+    }
+
+    // For screen angle k, resulting screen-UP Z-component is r20*sin(k) + r21*cos(k)
+    const scores = {
+      0: r21,
+      90: r20,
+      180: -r21,
+      270: -r20
+    };
+
+    let bestAngle = reportedAngle;
+    if (scores[reportedAngle] / horizMag < 0.76) {
+      let bestScore = -Infinity;
+      for (const k of [0, 90, 180, 270]) {
+        if (scores[k] > bestScore) {
+          bestScore = scores[k];
+          bestAngle = k;
+        }
+      }
+    }
+
+    if (scores[bestAngle] / horizMag >= 0.76) {
+      this._angleVotes.push(bestAngle);
+      if (this._angleVotes.length > 4) this._angleVotes.shift();
+      if (this._angleVotes.length === 4 && this._angleVotes.every(v => v === bestAngle)) {
+        this.lockedScreenAngle = bestAngle;
+      }
+    }
+
+    this.activeScreenAngle = bestAngle;
+    return bestAngle;
   }
 
   /**
@@ -235,7 +354,7 @@ export class SkyCamera {
           return { ok: false, reason: 'Compass & motion permission was denied. Enable Motion & Orientation Access in Safari settings to point at the sky.' };
         }
       } catch (err) {
-        return { ok: false, reason: `Could not access iPhone sensors: ${err.message}` };
+        return { ok: false, reason: `Could not access device motion sensors: ${err.message}` };
       }
     }
 
@@ -243,9 +362,12 @@ export class SkyCamera {
     this.iosOffsetSamples = 0;
     this.hasSensorData = false;
     this.usingAbsoluteEvent = false;
+    this.resetScreenAlignment();
 
     window.addEventListener('deviceorientationabsolute', this._onOrientationAbs, true);
     window.addEventListener('deviceorientation', this._onOrientation, true);
+    window.addEventListener('orientationchange', this._onScreenRotate);
+    window.screen?.orientation?.addEventListener?.('change', this._onScreenRotate);
 
     this.mode = 'compass';
     this.slewTarget = null;
@@ -267,6 +389,8 @@ export class SkyCamera {
   disableCompass() {
     window.removeEventListener('deviceorientationabsolute', this._onOrientationAbs, true);
     window.removeEventListener('deviceorientation', this._onOrientation, true);
+    window.removeEventListener('orientationchange', this._onScreenRotate);
+    window.screen?.orientation?.removeEventListener?.('change', this._onScreenRotate);
 
     // Preserve exact current view direction when switching back to manual
     if (this.mode === 'compass') {
@@ -294,32 +418,43 @@ export class SkyCamera {
 
   _processOrientation(event, isAbsolute) {
     this.hasSensorData = true;
-    const screenAngle = this._getScreenAngle();
     const { alpha, beta, gamma } = event;
+    const hasWebkitCompass = typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading);
+    if (hasWebkitCompass) this._seenWebkitCompass = true;
 
+    const screenAngle = this._resolveScreenAngle(beta, gamma);
     let alphaEff = alpha;
 
     // iOS Safari supplies webkitCompassHeading (degrees clockwise from Magnetic North)
-    if (typeof event.webkitCompassHeading === 'number' && !Number.isNaN(event.webkitCompassHeading)) {
-      this.compassAccuracy = typeof event.webkitCompassAccuracy === 'number' ? event.webkitCompassAccuracy : null;
-      const rawMat = buildDeviceBasis(alpha, beta, gamma, screenAngle);
-      // Forward vector in raw ENU is -back = (-m02, -m12, -m22)
-      const fx = -rawMat[6];
-      const fy = -rawMat[7];
-      const horizLen = Math.hypot(fx, fy);
+    if (hasWebkitCompass) {
+      const acc = typeof event.webkitCompassAccuracy === 'number' ? event.webkitCompassAccuracy : null;
+      this.compassAccuracy = acc;
+      const accuracyValid = acc === null || (acc >= 0 && acc <= 60);
 
-      if (horizLen > 0.25) {
-        const rawAz = norm360(Math.atan2(fx, fy) * RAD2DEG);
-        const targetOffset = norm180(rawAz - event.webkitCompassHeading);
-        if (this.iosAlphaOffset === null) {
-          this.iosAlphaOffset = targetOffset;
-          this.iosOffsetSamples = 1;
-        } else {
-          // Fast lock on first few readings, gentle drift tracking afterward
-          const diff = norm180(targetOffset - this.iosAlphaOffset);
-          const gain = this.iosOffsetSamples < 8 ? 0.35 : 0.04;
-          this.iosAlphaOffset = norm180(this.iosAlphaOffset + diff * gain);
-          this.iosOffsetSamples++;
+      if (accuracyValid) {
+        const rawMat = buildDeviceBasis(alpha, beta, gamma, screenAngle);
+        // Forward vector in raw ENU is -back = (-m02, -m12, -m22)
+        const fx = -rawMat[6];
+        const fy = -rawMat[7];
+        const horizLen = Math.hypot(fx, fy);
+
+        if (horizLen > 0.25) {
+          const rawAz = norm360(Math.atan2(fx, fy) * RAD2DEG);
+          const targetOffset = norm180(rawAz - event.webkitCompassHeading);
+          if (this.iosAlphaOffset === null) {
+            this.iosAlphaOffset = targetOffset;
+            this.iosOffsetSamples = 1;
+          } else {
+            const diff = norm180(targetOffset - this.iosAlphaOffset);
+            // Guard against sudden ±90° CLHeading shifts when rotating iPad/iPhone into landscape
+            // once the continuous gyro frame has already locked onto North
+            const isLandscapeJump = screenAngle !== 0 && this.iosOffsetSamples >= 4 && Math.abs(diff) > 35;
+            if (!isLandscapeJump) {
+              const gain = this.iosOffsetSamples < 8 ? 0.35 : 0.04;
+              this.iosAlphaOffset = norm180(this.iosAlphaOffset + diff * gain);
+              this.iosOffsetSamples++;
+            }
+          }
         }
       }
       if (this.iosAlphaOffset !== null) {

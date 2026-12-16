@@ -381,6 +381,7 @@
               Acquire Live GPS Fix
             </button>
             <div class="city-chips" id="city-chips">
+              <button class="chip-btn" data-lat="48.8566" data-lon="2.3522" data-name="Paris" type="button">Paris</button>
               <button class="chip-btn" data-lat="40.7128" data-lon="-74.0060" data-name="New York" type="button">New York</button>
               <button class="chip-btn" data-lat="28.5729" data-lon="-80.6490" data-name="Kennedy Space Ctr" type="button">Kennedy Space Ctr</button>
               <button class="chip-btn" data-lat="29.5593" data-lon="-95.0900" data-name="Houston" type="button">Houston</button>
@@ -398,7 +399,24 @@
             </div>
             <input id="compass-offset-slider" class="range-slider" type="range" min="-30" max="30" step="1" value="0">
             <p class="setting-hint">
-              Adjust if your iPhone MagSafe case or local magnetic declination shifts the sky slightly left or right. Wave your phone in a figure-8 to calibrate the compass.
+              Adjust if your iPhone/iPad case or local magnetic declination shifts the sky slightly left or right. Wave your device in a figure-8 to calibrate the compass.
+            </p>
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label-row">
+              <span class="setting-label">Screen Horizon Alignment</span>
+              <span id="horizon-align-value" class="setting-value">Auto</span>
+            </div>
+            <div class="city-chips" id="horizon-align-chips" role="group" aria-label="Screen horizon alignment">
+              <button class="chip-btn active" data-roll="auto" type="button">Auto</button>
+              <button class="chip-btn" data-roll="0" type="button">0°</button>
+              <button class="chip-btn" data-roll="90" type="button">90°</button>
+              <button class="chip-btn" data-roll="180" type="button">180°</button>
+              <button class="chip-btn" data-roll="270" type="button">270°</button>
+            </div>
+            <p class="setting-hint">
+              Auto-levels the horizon in Portrait &amp; Landscape across iPad, iPhone, and tablets. Use manual angle only if Rotation Lock is on.
             </p>
           </div>
 
@@ -427,10 +445,10 @@
           <div class="setting-group version-box">
             <div class="setting-label-row">
               <span class="setting-label">Mission Software</span>
-              <span id="app-version-badge" class="intel-pill is-live">v1.15</span>
+              <span id="app-version-badge" class="intel-pill is-live">v1.16</span>
             </div>
             <p id="app-build-detail" class="setting-hint">
-              STAR FINDER v1.15 · Official NASA Live ISS Feeds
+              STAR FINDER v1.16 · iPad &amp; Landscape Orientation Fix
             </p>
             <button id="btn-check-update" class="btn-secondary btn-full" type="button">
               Check &amp; Apply Latest Update

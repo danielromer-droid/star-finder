@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.15';
-const APP_BUILD_DESC = 'Official NASA Live ISS Feeds';
+const APP_VERSION = 'v1.16';
+const APP_BUILD_DESC = 'iPad & Landscape Orientation Fix';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -74,6 +74,7 @@ const state = {
   imageryIndex: 0,
   searchFilter: 'visible',
   compassOffsetDeg: 0,
+  screenRollOverride: 'auto',
   cinemaMode: false
 };
 
@@ -147,6 +148,8 @@ const settingsModal = document.getElementById('settings-modal');
 const settingsCoords = document.getElementById('settings-coords');
 const compassOffsetSlider = document.getElementById('compass-offset-slider');
 const compassOffsetValue = document.getElementById('compass-offset-value');
+const horizonAlignValue = document.getElementById('horizon-align-value');
+const horizonAlignChips = document.getElementById('horizon-align-chips');
 const toggleGridInput = document.getElementById('toggle-grid');
 const toggleOledInput = document.getElementById('toggle-oled');
 const appVersionBadge = document.getElementById('app-version-badge');
@@ -200,6 +203,9 @@ function loadPrefs() {
       state.layers = { ...state.layers, ...saved.layers };
     }
     if (typeof saved.compassOffsetDeg === 'number') state.compassOffsetDeg = saved.compassOffsetDeg;
+    if (saved.screenRollOverride === 'auto' || [0, 90, 180, 270].includes(saved.screenRollOverride)) {
+      state.screenRollOverride = saved.screenRollOverride;
+    }
   } catch {
     // Ignore storage errors in private browsing
   }
@@ -215,7 +221,8 @@ function savePrefs() {
       showGrid: state.showGrid,
       oledBlack: state.oledBlack,
       layers: state.layers,
-      compassOffsetDeg: state.compassOffsetDeg
+      compassOffsetDeg: state.compassOffsetDeg,
+      screenRollOverride: state.screenRollOverride
     }));
   } catch {
     // Ignore storage errors
@@ -292,6 +299,7 @@ const camera = new SkyCamera(
   }
 );
 camera.compassOffsetDeg = state.compassOffsetDeg;
+camera.screenRollOverride = state.screenRollOverride;
 
 const renderer = new SkyRenderer(canvas, camera);
 
@@ -2343,6 +2351,17 @@ function syncControlUI() {
   if (toggleOledInput) toggleOledInput.checked = state.oledBlack;
   compassOffsetSlider.value = String(state.compassOffsetDeg);
   compassOffsetValue.textContent = `${state.compassOffsetDeg > 0 ? '+' : ''}${state.compassOffsetDeg}°`;
+  if (horizonAlignValue) {
+    horizonAlignValue.textContent = state.screenRollOverride === 'auto'
+      ? 'Auto'
+      : `${state.screenRollOverride}°`;
+  }
+  horizonAlignChips?.querySelectorAll('[data-roll]').forEach(btn => {
+    const val = btn.dataset.roll === 'auto' ? 'auto' : Number(btn.dataset.roll);
+    const active = val === state.screenRollOverride;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
 }
 
 // Welcome Overlay Actions
@@ -2551,6 +2570,23 @@ compassOffsetSlider.addEventListener('input', () => {
   savePrefs();
 });
 
+horizonAlignChips?.querySelectorAll('[data-roll]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const val = btn.dataset.roll === 'auto' ? 'auto' : Number(btn.dataset.roll);
+    state.screenRollOverride = val;
+    camera.screenRollOverride = val;
+    camera.resetScreenAlignment();
+    syncControlUI();
+    savePrefs();
+    showToast(
+      val === 'auto'
+        ? 'Horizon Alignment set to Auto (gravity-verified).'
+        : `Horizon Alignment locked to ${val}°.`,
+      2400
+    );
+  });
+});
+
 toggleGridInput.addEventListener('change', () => {
   state.showGrid = toggleGridInput.checked;
   savePrefs();
@@ -2751,8 +2787,17 @@ window.addEventListener('keydown', e => {
   }
 });
 
-// Handle Viewport Resize / Phone Orientation Flip
+// Handle Viewport Resize & iPad/iPhone Orientation Flips
+function handleViewportOrientationChange() {
+  camera.resetScreenAlignment();
+  resizeAllCanvases();
+  // iPadOS/iOS Safari finishes updating innerWidth/innerHeight asynchronously after rotation animation
+  setTimeout(resizeAllCanvases, 150);
+  setTimeout(resizeAllCanvases, 400);
+}
 window.addEventListener('resize', resizeAllCanvases);
+window.addEventListener('orientationchange', handleViewportOrientationChange);
+window.screen?.orientation?.addEventListener?.('change', handleViewportOrientationChange);
 
 // ============================================================================
 // Main 60 FPS Render Loop & Periodic Sky Refresh
