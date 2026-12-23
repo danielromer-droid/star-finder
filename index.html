@@ -398,8 +398,11 @@
               <span id="compass-offset-value" class="setting-value">0°</span>
             </div>
             <input id="compass-offset-slider" class="range-slider" type="range" min="-30" max="30" step="1" value="0">
+            <button id="btn-resync-compass" class="btn-secondary btn-full" type="button" style="margin-top: 8px;">
+              Re-sync Compass to North
+            </button>
             <p class="setting-hint">
-              Adjust if your iPhone/iPad case or local magnetic declination shifts the sky slightly left or right. Wave your device in a figure-8 to calibrate the compass.
+              North locks once using your gyroscope so vertical, horizontal, and high-sky zenith views stay rock-steady. Tap Re-sync if moving away from magnets or MagSafe mounts.
             </p>
           </div>
 
@@ -416,7 +419,7 @@
               <button class="chip-btn" data-roll="270" type="button">270°</button>
             </div>
             <p class="setting-hint">
-              Auto-levels the horizon in Portrait &amp; Landscape across iPad, iPhone, and tablets. Use manual angle only if Rotation Lock is on.
+              Auto-levels the horizon in Portrait &amp; Landscape across iPhone, iPad, and tablets. Use manual angle only if Rotation Lock is on.
             </p>
           </div>
 
@@ -445,10 +448,10 @@
           <div class="setting-group version-box">
             <div class="setting-label-row">
               <span class="setting-label">Mission Software</span>
-              <span id="app-version-badge" class="intel-pill is-live">v1.16</span>
+              <span id="app-version-badge" class="intel-pill is-live">v1.17</span>
             </div>
             <p id="app-build-detail" class="setting-hint">
-              STAR FINDER v1.16 · iPad &amp; Landscape Orientation Fix
+              STAR FINDER v1.17 · iPhone Portrait/Landscape &amp; High-Sky Compass Fix
             </p>
             <button id="btn-check-update" class="btn-secondary btn-full" type="button">
               Check &amp; Apply Latest Update
