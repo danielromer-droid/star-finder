@@ -99,6 +99,85 @@ function normalizeRightAngle(deg) {
   return ((n % 360) + 360) % 360;
 }
 
+/** Circular mean of angles in degrees, returned in (-180, 180] */
+function circularMeanDeg(anglesDeg) {
+  let sx = 0, sy = 0;
+  for (let i = 0; i < anglesDeg.length; i++) {
+    const r = anglesDeg[i] * DEG2RAD;
+    sx += Math.cos(r);
+    sy += Math.sin(r);
+  }
+  return norm180(Math.atan2(sy, sx) * RAD2DEG);
+}
+
+/** Mean resultant length R in [0, 1] measuring angular concentration (1 = identical) */
+function circularResultant(anglesDeg) {
+  if (!anglesDeg.length) return 0;
+  let sx = 0, sy = 0;
+  for (let i = 0; i < anglesDeg.length; i++) {
+    const r = anglesDeg[i] * DEG2RAD;
+    sx += Math.cos(r);
+    sy += Math.sin(r);
+  }
+  return Math.hypot(sx, sy) / anglesDeg.length;
+}
+
+/**
+ * Determine the CoreMotion reference azimuth that corresponds to iOS Safari's
+ * event.webkitCompassHeading (CLLocationManager.heading.magneticHeading with WebKit's
+ * fixed CLDeviceOrientationPortrait headingOrientation), plus whether the current 3D
+ * posture is clean enough to lock North.
+ *
+ * Returns { refAz: number | null, quality: 'high' | 'provisional' | 'none' }.
+ */
+export function getIosCompassReference(rawMat) {
+  // Raw device axes in CoreMotion Z-vertical world frame:
+  // +X_dev (portrait right edge): (rawMat[0], rawMat[1], rawMat[2])
+  // +Y_dev (portrait top edge):   (rawMat[3], rawMat[4], rawMat[5])
+  // +Z_dev (out of screen face):  (rawMat[6], rawMat[7], rawMat[8])
+  const xZ = rawMat[2];
+  const yx = rawMat[3], yy = rawMat[4], yZ = rawMat[5];
+  const yHoriz = Math.hypot(yx, yy);
+  const fx = -rawMat[6], fy = -rawMat[7], zZ = rawMat[8];
+  const fHoriz = Math.hypot(fx, fy);
+
+  // 1. Flat or reading-angle tilt (screen facing up, beta <= ~72°):
+  //    Covers flat/tilted Portrait and Landscape; CLHeading unambiguously measures az(+Y_dev).
+  if (zZ >= 0.30 && yHoriz >= 0.35) {
+    return { refAz: norm360(Math.atan2(yx, yy) * RAD2DEG), quality: 'high' };
+  }
+
+  // 2. Upright Landscape near horizon (+Y_dev lies nearly horizontal, +/-X_dev points up):
+  //    WebKit leaves CLLocationManager in CLDeviceOrientationPortrait, so webkitCompassHeading
+  //    tracks +Y_dev (90° left/right of rear camera -Z_dev) cleanly in Landscape-Left & Right.
+  if (Math.abs(xZ) >= 0.65 && Math.abs(yZ) <= 0.40 && yHoriz >= 0.85) {
+    return {
+      refAz: norm360(Math.atan2(yx, yy) * RAD2DEG),
+      quality: zZ >= -0.25 ? 'high' : 'provisional'
+    };
+  }
+
+  // 3. Upright Portrait below vertical (beta ~ 72°..89°, |roll| <= ~16°, screen not past vertical):
+  //    +Y_dev points nearly straight up, so -Z_dev is non-singular AND agrees with +Y_dev before
+  //    the beta > 90° flip zone.
+  if (yZ >= 0.90 && Math.abs(xZ) <= 0.28 && zZ >= 0.02 && fHoriz >= 0.80) {
+    return { refAz: norm360(Math.atan2(fx, fy) * RAD2DEG), quality: 'high' };
+  }
+
+  // 4. Past-vertical skyward posture (pointing up at the sky, beta > ~89°, zZ < 0.02):
+  //    DANGER ZONE for CLHeading: +Y_dev leans backward (180° opposite -Z_dev) and iOS
+  //    CoreLocation flips/drifts here. NEVER update a locked North offset in this zone;
+  //    only allow a one-time provisional seed if Compass was enabled while already aimed high.
+  if (Math.abs(xZ) >= 0.50 && yHoriz >= 0.70) {
+    return { refAz: norm360(Math.atan2(yx, yy) * RAD2DEG), quality: 'provisional' };
+  }
+  if (fHoriz >= 0.35) {
+    return { refAz: norm360(Math.atan2(fx, fy) * RAD2DEG), quality: 'provisional' };
+  }
+
+  return { refAz: null, quality: 'none' };
+}
+
 /** Build W3C intrinsic Z(alpha) * X(beta) * Y(gamma) * Z(-screenAngle) column-major 3x3 matrix */
 export function buildDeviceBasis(alphaDeg, betaDeg, gammaDeg, screenAngleDeg) {
   const a = alphaDeg * DEG2RAD;
@@ -197,6 +276,8 @@ export class SkyCamera {
     this.smoothQuat = null;
     this.iosAlphaOffset = null;
     this.iosOffsetSamples = 0;
+    this.iosOffsetLocked = false;
+    this._iosCalibSamples = [];
     this.usingAbsoluteEvent = false;
     this._seenWebkitCompass = false;
     this.lastOrientKey = null;
@@ -221,6 +302,11 @@ export class SkyCamera {
     this._onScreenRotate = this._handleScreenRotate.bind(this);
 
     this._bindCanvasEvents();
+  }
+
+  _isIPhone() {
+    if (typeof navigator === 'undefined') return false;
+    return /iPhone|iPod/.test(navigator.userAgent || '');
   }
 
   _isAppleMobileWebKit() {
@@ -259,17 +345,27 @@ export class SkyCamera {
     this.smoothQuat = null;
   }
 
+  /** Force a fresh iOS Magnetic North lock (e.g. after moving away from magnetic interference) */
+  recalibrateCompass() {
+    this.iosAlphaOffset = null;
+    this.iosOffsetSamples = 0;
+    this.iosOffsetLocked = false;
+    this._iosCalibSamples = [];
+    this.smoothQuat = null;
+  }
+
   _handleScreenRotate() {
     this.resetScreenAlignment();
   }
 
   /**
    * Determine the exact 90°-step screen-to-sensor frame alignment (0, 90, 180, or 270).
-   * In 'auto' mode, starts from the browser's reported screen angle and verifies it against
-   * the physical gravity vector from (beta, gamma) on the first upright readings after enabling
-   * compass or rotating the iPad/iPhone/tablet. This self-heals landscape-native tablets
-   * (e.g. iPad Pro / iPad Air / Android tablets), iPadOS Stage Manager, and WebKit angle bugs
-   * while preserving natural smooth hand-roll once locked.
+   * On portrait-native iPhones with window.orientation, trusts window.orientation directly so
+   * Portrait Orientation Lock and high-sky Portrait <-> Landscape turns never misfire.
+   * On iPads and tablets in 'auto' mode, starts from the browser's reported screen angle and
+   * verifies it against the physical gravity vector from (beta, gamma) on the first upright
+   * readings after enabling compass or rotating, self-healing landscape-native iPad Pro/Air,
+   * iPadOS Stage Manager, and WebKit angle bugs while preserving natural hand-roll once locked.
    */
   _resolveScreenAngle(betaDeg, gammaDeg) {
     if (typeof this.screenRollOverride === 'number' && Number.isFinite(this.screenRollOverride)) {
@@ -287,6 +383,14 @@ export class SkyCamera {
       this.lockedScreenAngle = null;
       this._angleVotes = [];
       this.smoothQuat = null;
+    }
+
+    // iPhones are always portrait-native and window.orientation reflects the exact Safari
+    // viewport rotation (including when Portrait Orientation Lock is enabled).
+    if (this._isIPhone() && typeof window !== 'undefined' && typeof window.orientation === 'number') {
+      this.lockedScreenAngle = reportedAngle;
+      this.activeScreenAngle = reportedAngle;
+      return reportedAngle;
     }
 
     if (this.lockedScreenAngle !== null) {
@@ -358,8 +462,7 @@ export class SkyCamera {
       }
     }
 
-    this.iosAlphaOffset = null;
-    this.iosOffsetSamples = 0;
+    this.recalibrateCompass();
     this.hasSensorData = false;
     this.usingAbsoluteEvent = false;
     this.resetScreenAlignment();
@@ -425,38 +528,54 @@ export class SkyCamera {
     const screenAngle = this._resolveScreenAngle(beta, gamma);
     let alphaEff = alpha;
 
-    // iOS Safari supplies webkitCompassHeading (degrees clockwise from Magnetic North)
+    // iOS Safari supplies webkitCompassHeading (CLHeading.magneticHeading with fixed
+    // CLDeviceOrientationPortrait). Lock iosAlphaOffset ONCE from clean, steady readings,
+    // then trust CoreMotion's continuous 3D gyroscope so Portrait <-> Landscape rotations
+    // aim at the exact same sky point and high-sky zenith tilts never spin or drift.
     if (hasWebkitCompass) {
       const acc = typeof event.webkitCompassAccuracy === 'number' ? event.webkitCompassAccuracy : null;
       this.compassAccuracy = acc;
-      const accuracyValid = acc === null || (acc >= 0 && acc <= 60);
+      const accuracyValid = acc === null ? true : (acc >= 0 && acc <= 50);
 
-      if (accuracyValid) {
-        const rawMat = buildDeviceBasis(alpha, beta, gamma, screenAngle);
-        // Forward vector in raw ENU is -back = (-m02, -m12, -m22)
-        const fx = -rawMat[6];
-        const fy = -rawMat[7];
-        const horizLen = Math.hypot(fx, fy);
+      if (!this.iosOffsetLocked && accuracyValid) {
+        const rawMat = buildDeviceBasis(alpha, beta, gamma, 0);
+        const ref = getIosCompassReference(rawMat);
 
-        if (horizLen > 0.25) {
-          const rawAz = norm360(Math.atan2(fx, fy) * RAD2DEG);
-          const targetOffset = norm180(rawAz - event.webkitCompassHeading);
-          if (this.iosAlphaOffset === null) {
-            this.iosAlphaOffset = targetOffset;
-            this.iosOffsetSamples = 1;
-          } else {
-            const diff = norm180(targetOffset - this.iosAlphaOffset);
-            // Guard against sudden ±90° CLHeading shifts when rotating iPad/iPhone into landscape
-            // once the continuous gyro frame has already locked onto North
-            const isLandscapeJump = screenAngle !== 0 && this.iosOffsetSamples >= 4 && Math.abs(diff) > 35;
-            if (!isLandscapeJump) {
-              const gain = this.iosOffsetSamples < 8 ? 0.35 : 0.04;
-              this.iosAlphaOffset = norm180(this.iosAlphaOffset + diff * gain);
-              this.iosOffsetSamples++;
+        if (ref.refAz !== null && ref.quality !== 'none') {
+          const candidateOffset = norm180(ref.refAz - event.webkitCompassHeading);
+
+          if (ref.quality === 'high') {
+            if (this._iosCalibSamples.length === 0) {
+              this._iosCalibSamples.push(candidateOffset);
+              this.iosAlphaOffset = candidateOffset;
+              this.iosOffsetSamples = 1;
+            } else {
+              const runningMean = circularMeanDeg(this._iosCalibSamples);
+              const delta = Math.abs(norm180(candidateOffset - runningMean));
+              if (delta <= 25) {
+                this._iosCalibSamples.push(candidateOffset);
+                if (this._iosCalibSamples.length > 10) this._iosCalibSamples.shift();
+                this.iosAlphaOffset = circularMeanDeg(this._iosCalibSamples);
+                this.iosOffsetSamples = this._iosCalibSamples.length;
+                if (this._iosCalibSamples.length >= 8 && circularResultant(this._iosCalibSamples) >= 0.985) {
+                  this.iosOffsetLocked = true;
+                }
+              } else {
+                // Device was turning rapidly or magnetometer just settled — restart clean window
+                this._iosCalibSamples = [candidateOffset];
+                this.iosAlphaOffset = candidateOffset;
+                this.iosOffsetSamples = 1;
+              }
             }
+          } else if (this.iosAlphaOffset === null) {
+            // One-time provisional seed if Compass was toggled on while already pointing steep skyward.
+            // Never integrated continuously (prevents high-sky spin) and upgrades cleanly once leveled.
+            this.iosAlphaOffset = candidateOffset;
+            this.iosOffsetSamples = 1;
           }
         }
       }
+
       if (this.iosAlphaOffset !== null) {
         alphaEff = alpha + this.iosAlphaOffset;
       }

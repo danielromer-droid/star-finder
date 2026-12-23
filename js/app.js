@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.16';
-const APP_BUILD_DESC = 'iPad & Landscape Orientation Fix';
+const APP_VERSION = 'v1.17';
+const APP_BUILD_DESC = 'iPhone Portrait/Landscape & High-Sky Compass Fix';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -148,6 +148,7 @@ const settingsModal = document.getElementById('settings-modal');
 const settingsCoords = document.getElementById('settings-coords');
 const compassOffsetSlider = document.getElementById('compass-offset-slider');
 const compassOffsetValue = document.getElementById('compass-offset-value');
+const btnResyncCompass = document.getElementById('btn-resync-compass');
 const horizonAlignValue = document.getElementById('horizon-align-value');
 const horizonAlignChips = document.getElementById('horizon-align-chips');
 const toggleGridInput = document.getElementById('toggle-grid');
@@ -2568,6 +2569,16 @@ compassOffsetSlider.addEventListener('input', () => {
   camera.compassOffsetDeg = val;
   compassOffsetValue.textContent = `${val > 0 ? '+' : ''}${val}°`;
   savePrefs();
+});
+
+btnResyncCompass?.addEventListener('click', () => {
+  camera.recalibrateCompass();
+  camera.resetScreenAlignment();
+  if (camera.mode === 'compass') {
+    showToast('Compass re-syncing — hold steady near horizon for 1 second to lock North.', 3200);
+  } else {
+    showToast('Compass North lock reset — enable Live Compass to re-align.', 2800);
+  }
 });
 
 horizonAlignChips?.querySelectorAll('[data-roll]').forEach(btn => {
