@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.17';
-const APP_BUILD_DESC = 'iPhone Portrait/Landscape & High-Sky Compass Fix';
+const APP_VERSION = 'v1.18';
+const APP_BUILD_DESC = 'Live ISS TV: NASA HD Earth + SEN 4K Cam';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it
@@ -721,11 +721,11 @@ function renderSatelliteDossier(satId) {
     if (sdLivePhoto.dataset.photoKey !== key) {
       sdLivePhoto.dataset.photoKey = key;
       sdLivePhoto.innerHTML = `
-        <img class="sd-live-photo-thumb" src="${leadStream.posterUrl}" alt="Official NASA Live HD Earth from ISS" decoding="sync">
+        <img class="sd-live-photo-thumb" src="${leadStream.posterUrl}" alt="Live Earth from the ISS (NASA HD &amp; SEN 4K)" decoding="sync">
         <div class="sd-live-photo-info">
-          <span class="sd-live-photo-kicker">OFFICIAL @NASA · LIVE HD</span>
+          <span class="sd-live-photo-kicker">NASA HD · SEN 4K LIVE</span>
           <span class="sd-live-photo-title">Watch Earth Live from the ISS</span>
-          <span class="sd-live-photo-cta">Tap for Official NASA Live ISS TV →</span>
+          <span class="sd-live-photo-cta">Tap for NASA HD Earth &amp; SEN 4K Cam →</span>
         </div>
       `;
       bindSafeImgFallback(sdLivePhoto.querySelector('img'), { fallback: './textures/earth.jpg' });
@@ -1639,8 +1639,8 @@ function renderIntelTvTab(now) {
   intelBody.innerHTML = `
     <div>
       <div class="intel-section-head" style="margin-bottom:${switcherHtml ? '7px' : '0'}">
-        <span class="intel-section-title">24/7 Official NASA ISS Video</span>
-        <span class="intel-pill is-live">OFFICIAL NASA</span>
+        <span class="intel-section-title">24/7 Live ISS Earth Video</span>
+        <span class="intel-pill is-live">NASA HD · SEN 4K</span>
       </div>
       ${switcherHtml}
     </div>
