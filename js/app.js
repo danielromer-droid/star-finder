@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.18';
-const APP_BUILD_DESC = 'Live ISS TV: NASA HD Earth + SEN 4K Cam';
+const APP_VERSION = 'v1.19';
+const APP_BUILD_DESC = 'Custom Domain (starslive.uk)';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it

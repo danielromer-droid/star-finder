@@ -2,7 +2,7 @@
 
 A free, open-source, offline-ready **NASA-inspired night sky constellation finder and 3D Earth-to-Galaxy space travel explorer** built for iPhone (Safari PWA) and hosted free on **GitHub Pages**.
 
-**Live App:** [https://danielromer-droid.github.io/star-finder/](https://danielromer-droid.github.io/star-finder/)
+**Live App:** [https://starslive.uk/](https://starslive.uk/)
 
 ## Features
 
@@ -26,7 +26,7 @@ A free, open-source, offline-ready **NASA-inspired night sky constellation finde
   - **3D Surface Landmarks & Deep-Space Orbiters:** Sub-pixel surface pins on **3D Moon** (Apollo 11/15/17, Artemis South Pole, Tycho, Copernicus + `LRO`, `Chandrayaan-2`, `CAPSTONE`), **3D Mars** (Perseverance at Jezero, Curiosity at Gale, Olympus Mons, Valles Marineris, InSight + `MRO`, `MAVEN`, `Mars Express`), and **3D Sun** (`Parker Solar Probe`, `Solar Orbiter`, `STEREO-A`).
   - **Tonight's Sky & Planet Light-Time Telemetry:** Exact local **Sunrise/Sunset & Moonrise/Moonset**, active & upcoming **Meteor Showers** with one-tap **Find Radiant in Live Sky**, real-time **Light-Travel Time** (`1.3s` Moon, `8m` Sun, `4m–4h` planets) in every dossier and table, and upcoming **Solar & Lunar Eclipses (2027–2028)**.
   - **Live Space Weather & Aurora Oval:** Real-time **NOAA SWPC** Planetary Kp-Index gauge (`0–9`, `G0 Quiet`–`G5 Extreme`), solar wind speed, GOES X-ray flare class, personalized **Aurora visibility forecast** for your GPS latitude, and live **NOAA SWPC Ovation Aurora Oval** map.
-  - **OLED Pure-Black Dark-Sky Mode & Version Check:** True `#000000` canvas & glass UI toggle plus visible **Mission Software version (`v1.7`)** and one-tap **Check & Apply Latest Update** inside Mission Settings.
+  - **OLED Pure-Black Dark-Sky Mode & Version Check:** True `#000000` canvas & glass UI toggle plus visible **Mission Software version (`v1.19`)** and one-tap **Check & Apply Latest Update** inside Mission Settings.
 - **Full Screen Mode:** One-tap Full Screen toggle in the top header (`F` shortcut, `H` to hide HUD for pure unobstructed cosmos) with automatic edge-to-edge Full Screen immersion fallback on iPhone Safari.
 - **Point at the Sky (iPhone Compass & Gyroscope):** Full 3D quaternion orientation engine with iOS Safari `DeviceOrientationEvent` permission and `webkitCompassHeading` alignment—no gimbal lock when pointing straight overhead.
 - **Constellation Shapes, Forms & Lines:** 36 major Northern, Equatorial, and Southern Hemisphere constellations with accurate J2000 star-to-star stick figures and celestial-anchored silhouette forms.
@@ -36,7 +36,7 @@ A free, open-source, offline-ready **NASA-inspired night sky constellation finde
 
 ## How to Install on Your iPhone (Free)
 
-1. Open **[https://danielromer-droid.github.io/star-finder/](https://danielromer-droid.github.io/star-finder/)** in **Safari** on your iPhone.
+1. Open **[https://starslive.uk/](https://starslive.uk/)** in **Safari** on your iPhone.
 2. Tap the **Share** button (square with upward arrow) at the bottom of Safari.
 3. Scroll down and tap **Add to Home Screen**, then tap **Add**.
 4. Open **STAR FINDER** from your Home Screen and choose **Launch 3D Space Travel** or **Point at the Sky (Compass & GPS)**.
