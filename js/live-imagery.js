@@ -866,11 +866,11 @@ export const IMAGERY_WORLDS = [
 ];
 
 /**
- * Verified 24/7 Official NASA Live ISS Video Streams (Zero third-party restreamers):
+ * Verified 24/7 Live ISS Video Streams (Zero third-party restreamers):
  * - Official NASA ISS HD Earth Views (@NASA · 1NnJYU17ulc): Direct non-commercial U.S. government NASA
  *   external high-definition Earth-viewing camera feed from the ISS.
- * - Official NASA ISS Mission Cam (@NASA · zY-ep8L9KGQ): Direct non-commercial U.S. government NASA
- *   live station feed showing exterior views and astronauts working inside when on duty.
+ * - SEN Cam (Sen SpaceTV-1 · fO9e9jnhYK8 · sen.com/live): Sen's own 4K UHD multi-camera payload on
+ *   ESA's Columbus module aboard the ISS using the privacy-enhanced youtube-nocookie.com player.
  */
 export const LIVE_VIDEO_STREAMS = [
   {
@@ -889,19 +889,19 @@ export const LIVE_VIDEO_STREAMS = [
     posterUrl: 'https://i.ytimg.com/vi/1NnJYU17ulc/hqdefault.jpg'
   },
   {
-    id: 'nasa-iss-live',
-    shortLabel: 'NASA ISS Cam',
-    kicker: 'OFFICIAL @NASA · LIVE',
-    title: 'Live Video from the International Space Station (Official NASA Stream)',
-    badge: 'OFFICIAL NASA',
-    sourceLabel: 'Open NASA Stream ↗',
-    pipSourceLabel: 'NASA Live ↗',
-    sourceUrl: 'https://www.youtube.com/watch?v=zY-ep8L9KGQ',
-    credit: 'NASA · Official Non-Commercial ISS Mission Feed',
-    desc: 'Direct official NASA ISS operations stream showing external space station cameras plus live views of astronauts working inside the orbiting laboratory whenever crew are on duty.',
-    embedUrl: 'https://www.youtube-nocookie.com/embed/zY-ep8L9KGQ?controls=1&rel=0&playsinline=1&iv_load_policy=3',
-    pipEmbedUrl: 'https://www.youtube-nocookie.com/embed/zY-ep8L9KGQ?controls=1&rel=0&playsinline=1&iv_load_policy=3',
-    posterUrl: 'https://i.ytimg.com/vi/zY-ep8L9KGQ/hqdefault.jpg'
+    id: 'sen-stv1',
+    shortLabel: 'SEN Cam',
+    kicker: 'SEN · SPACETV-1 4K',
+    title: 'Earth Live in 4K from the ISS · Sen SpaceTV-1',
+    badge: 'LIVE · 4K',
+    sourceLabel: 'Open sen.com/live ↗',
+    pipSourceLabel: 'sen.com/live ↗',
+    sourceUrl: 'https://www.sen.com/live',
+    credit: 'Sen SpaceTV-1 · ESA Columbus Module (ISS)',
+    desc: 'Three external 4K cameras owned and operated by Sen aboard the ISS streaming Earth’s horizon, nadir ground views, and Harmony docking port. A dark frame means the ISS is crossing Earth’s night side.',
+    embedUrl: 'https://www.youtube-nocookie.com/embed/fO9e9jnhYK8?controls=1&rel=0&playsinline=1&iv_load_policy=3',
+    pipEmbedUrl: 'https://www.youtube-nocookie.com/embed/fO9e9jnhYK8?controls=1&rel=0&playsinline=1&iv_load_policy=3',
+    posterUrl: 'https://i.ytimg.com/vi/fO9e9jnhYK8/hqdefault.jpg'
   }
 ];
 
