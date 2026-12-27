@@ -3,15 +3,76 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>STAR FINDER — Live Night Sky &amp; 3D Deep Space Explorer</title>
-  <meta name="description" content="NASA-inspired live night sky constellation finder and interactive 3D Earth-to-Galaxy space travel explorer—100% free and offline-ready.">
+  <title>StarsLive (STAR FINDER) — Live Night Sky, ISS Tracker &amp; 3D Space Explorer</title>
+  <meta name="description" content="Free live night sky constellation finder, real-time ISS &amp; satellite tracker, live NASA space photography, and interactive 3D Earth-to-Galaxy space explorer on StarsLive.uk.">
+  <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://starslive.uk/">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="StarsLive">
   <meta property="og:url" content="https://starslive.uk/">
-  <meta property="og:title" content="STAR FINDER — Live Night Sky &amp; 3D Deep Space Explorer">
-  <meta property="og:description" content="NASA-inspired live night sky constellation finder and interactive 3D Earth-to-Galaxy space travel explorer—100% free and offline-ready.">
+  <meta property="og:title" content="StarsLive (STAR FINDER) — Live Night Sky, ISS Tracker &amp; 3D Space Explorer">
+  <meta property="og:description" content="Free live night sky constellation finder, real-time ISS &amp; satellite tracker, live NASA space photography, and interactive 3D Earth-to-Galaxy space explorer.">
   <meta property="og:image" content="https://starslive.uk/icons/icon-512.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="StarsLive (STAR FINDER) — Live Night Sky &amp; 3D Space Explorer">
+  <meta name="twitter:description" content="Explore constellations, live ISS &amp; satellite passes, real-time NASA space imagery, and 3D Earth-to-Galaxy travel—100% free.">
+  <meta name="twitter:image" content="https://starslive.uk/icons/icon-512.png">
   <meta name="theme-color" content="#040812">
+
+  <!-- Structured Data (Google Rich Discovery & Publisher Network) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "@id": "https://starslive.uk/#app",
+        "name": "STAR FINDER — StarsLive",
+        "alternateName": "StarsLive",
+        "url": "https://starslive.uk/",
+        "description": "Free live night sky constellation finder, real-time ISS and satellite tracker, NASA live imagery hub, and 3D Earth-to-Galaxy space travel explorer.",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Any",
+        "isAccessibleForFree": true,
+        "image": "https://starslive.uk/icons/icon-512.png",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@id": "https://starslive.uk/#network"
+        }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://starslive.uk/#website",
+        "url": "https://starslive.uk/",
+        "name": "StarsLive — STAR FINDER",
+        "publisher": {
+          "@id": "https://starslive.uk/#network"
+        }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://starslive.uk/#network",
+        "name": "StarsLive Network",
+        "url": "https://starslive.uk/",
+        "logo": "https://starslive.uk/icons/icon-512.png",
+        "sameAs": [
+          "https://starslive.uk/",
+          "https://skytrace.cc/",
+          "https://boatlive.uk/",
+          "https://trainlive.cc/",
+          "https://wattcast.com/",
+          "https://anglozone.com/",
+          "https://yepfootball.com/",
+          "https://yeptennis.com/"
+        ]
+      }
+    ]
+  }
+  </script>
 
   <!-- iOS Safari PWA ("Add to Home Screen") -->
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -189,6 +250,18 @@
         <p class="welcome-footnote">
           100% free &amp; private · Works offline · On iPhone, tap <strong>Share → Add to Home Screen</strong>.
         </p>
+        <nav class="welcome-network" aria-label="More free live websites">
+          <span class="welcome-network-label">MORE FREE LIVE SITES</span>
+          <div class="welcome-network-links">
+            <a class="network-pill" href="https://skytrace.cc/" target="_blank" rel="noopener" title="SkyTrace — Free live flight tracker map worldwide">SkyTrace</a>
+            <a class="network-pill" href="https://boatlive.uk/" target="_blank" rel="noopener" title="BoatLive — Live ship tracker &amp; AIS map">BoatLive</a>
+            <a class="network-pill" href="https://trainlive.cc/" target="_blank" rel="noopener" title="TrainLive — Live train map of Europe &amp; the UK">TrainLive</a>
+            <a class="network-pill" href="https://wattcast.com/" target="_blank" rel="noopener" title="WattCAST — Free live TV, radio, webcams &amp; newspapers">WattCAST</a>
+            <a class="network-pill" href="https://anglozone.com/" target="_blank" rel="noopener" title="Anglozone — Free language courses with audio &amp; radio">Anglozone</a>
+            <a class="network-pill" href="https://yepfootball.com/" target="_blank" rel="noopener" title="YepFootball — Live football scores, fixtures &amp; highlights">YepFootball</a>
+            <a class="network-pill" href="https://yeptennis.com/" target="_blank" rel="noopener" title="YepTennis — Live tennis scores, ATP &amp; WTA rankings">YepTennis</a>
+          </div>
+        </nav>
       </div>
     </section>
 
@@ -454,10 +527,10 @@
           <div class="setting-group version-box">
             <div class="setting-label-row">
               <span class="setting-label">Mission Software</span>
-              <span id="app-version-badge" class="intel-pill is-live">v1.19</span>
+              <span id="app-version-badge" class="intel-pill is-live">v1.20</span>
             </div>
             <p id="app-build-detail" class="setting-hint">
-              STAR FINDER v1.19 · Custom Domain (starslive.uk)
+              STAR FINDER v1.20 · Google SEO &amp; Live Network Directory
             </p>
             <button id="btn-check-update" class="btn-secondary btn-full" type="button">
               Check &amp; Apply Latest Update
@@ -470,6 +543,65 @@
               In Safari, tap <strong>Share</strong> → <strong>Add to Home Screen</strong>. Star Finder launches full-screen with its NASA-style mission badge and works completely offline.
             </p>
           </div>
+
+          <nav class="setting-group network-box" aria-label="More free live websites">
+            <div class="setting-label-row">
+              <span class="setting-label">More Free Live Websites</span>
+              <span class="intel-pill">starslive.uk</span>
+            </div>
+            <p class="setting-hint">Explore our companion live trackers, global media, sports, and free language apps:</p>
+            <div class="network-grid">
+              <a class="network-link-card" href="https://skytrace.cc/" target="_blank" rel="noopener">
+                <div class="network-card-top">
+                  <span class="network-card-name">SkyTrace</span>
+                  <span class="network-card-host">skytrace.cc ↗</span>
+                </div>
+                <span class="network-card-desc">Free live flight tracker map worldwide</span>
+              </a>
+              <a class="network-link-card" href="https://boatlive.uk/" target="_blank" rel="noopener">
+                <div class="network-card-top">
+                  <span class="network-card-name">BoatLive</span>
+                  <span class="network-card-host">boatlive.uk ↗</span>
+                </div>
+                <span class="network-card-desc">Live ship tracker &amp; AIS maritime map</span>
+              </a>
+              <a class="network-link-card" href="https://trainlive.cc/" target="_blank" rel="noopener">
+                <div class="network-card-top">
+                  <span class="network-card-name">TrainLive</span>
+                  <span class="network-card-host">trainlive.cc ↗</span>
+                </div>
+                <span class="network-card-desc">Live train map of Europe &amp; the UK</span>
+              </a>
+              <a class="network-link-card" href="https://wattcast.com/" target="_blank" rel="noopener">
+                <div class="network-card-top">
+                  <span class="network-card-name">WattCAST</span>
+                  <span class="network-card-host">wattcast.com ↗</span>
+                </div>
+                <span class="network-card-desc">Free live TV, national radio, webcams &amp; newspapers</span>
+              </a>
+              <a class="network-link-card" href="https://anglozone.com/" target="_blank" rel="noopener">
+                <div class="network-card-top">
+                  <span class="network-card-name">Anglozone</span>
+                  <span class="network-card-host">anglozone.com ↗</span>
+                </div>
+                <span class="network-card-desc">Free English, French, Spanish, German &amp; Italian courses</span>
+              </a>
+              <a class="network-link-card" href="https://yepfootball.com/" target="_blank" rel="noopener">
+                <div class="network-card-top">
+                  <span class="network-card-name">YepFootball</span>
+                  <span class="network-card-host">yepfootball.com ↗</span>
+                </div>
+                <span class="network-card-desc">Live football scores, fixtures, tables &amp; highlights</span>
+              </a>
+              <a class="network-link-card" href="https://yeptennis.com/" target="_blank" rel="noopener">
+                <div class="network-card-top">
+                  <span class="network-card-name">YepTennis</span>
+                  <span class="network-card-host">yeptennis.com ↗</span>
+                </div>
+                <span class="network-card-desc">Live tennis scores, ATP &amp; WTA rankings &amp; Grand Slams</span>
+              </a>
+            </div>
+          </nav>
         </div>
       </div>
     </section>
