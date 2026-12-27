@@ -39,8 +39,8 @@ import { SkyCamera } from './sensors.js';
 import { SkyRenderer } from './renderer.js';
 import { SpaceTravelEngine } from './space-travel.js';
 
-const APP_VERSION = 'v1.19';
-const APP_BUILD_DESC = 'Custom Domain (starslive.uk)';
+const APP_VERSION = 'v1.20';
+const APP_BUILD_DESC = 'Google SEO & Live Network Directory';
 const STORAGE_KEY = 'star_finder_prefs_v2';
 
 // Default location (New York) until GPS or city selection updates it

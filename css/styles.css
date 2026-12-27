@@ -772,7 +772,9 @@ body.fs-cinema .guide-banner {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: max(16px, var(--safe-top)) 16px max(16px, var(--safe-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: radial-gradient(circle at 50% 42%, rgba(11, 32, 74, 0.46), rgba(3, 6, 12, 0.88));
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -782,7 +784,8 @@ body.fs-cinema .guide-banner {
 .welcome-card {
   width: 100%;
   max-width: 400px;
-  padding: 28px 24px 22px;
+  margin: auto;
+  padding: 24px 22px 18px;
   border-radius: 22px;
   background: rgba(7, 13, 25, 0.94);
   backdrop-filter: blur(24px);
@@ -3772,6 +3775,129 @@ body.fs-cinema .live-tv-pip {
     max-width: 340px;
   }
 }
+
+/* ==========================================================================
+   Companion Live Websites Network (Welcome Pill Strip + Settings Directory)
+   ========================================================================== */
+
+.welcome-network {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+  text-align: center;
+}
+
+.welcome-network-label {
+  display: block;
+  margin-bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.welcome-network-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.network-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(126, 190, 255, 0.08);
+  border: 1px solid rgba(126, 190, 255, 0.22);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.network-pill:hover,
+.network-pill:focus-visible {
+  background: rgba(11, 61, 145, 0.36);
+  border-color: var(--nasa-blue-bright);
+  color: #ffffff;
+  outline: none;
+}
+
+.network-box {
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: rgba(7, 16, 33, 0.65);
+  border: 1px solid var(--border-hairline);
+}
+
+.network-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.network-link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(126, 190, 255, 0.16);
+  text-decoration: none;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.network-link-card:hover,
+.network-link-card:focus-visible {
+  background: rgba(11, 61, 145, 0.26);
+  border-color: rgba(126, 190, 255, 0.45);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.network-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.network-card-name {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+
+.network-card-host {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--nasa-blue-bright);
+  flex-shrink: 0;
+}
+
+.network-card-desc {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+body.oled-black .network-box {
+  background: #000000;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+body.oled-black .network-link-card {
+  background: #050505;
+}
+
 
 
 
